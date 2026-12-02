@@ -845,7 +845,7 @@
     initLook(); applyRelief(); R.cloudsOn = +GC.settings.clouds; R.onWorld = function () { S.dirty = true; };
     var lastUsed = GC.store.get('gc.last', null);
     if (lastUsed && lastUsed.place && typeof lastUsed.place.lat === 'number') { S.place = lastUsed.place; if (lastUsed.when && (lastUsed.when.now || lastUsed.when.local)) S.when = lastUsed.when; }
-    var m = /[#&]atlas=([a-z]+)/.exec(location.hash);
+    var m = /[#&]atlas=([a-z-]+)/.exec(location.hash);
     GC.Map.setPlace(S.place, 3);
     requestAnimationFrame(tick);
     var first = loadSky();
