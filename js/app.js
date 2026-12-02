@@ -45,14 +45,15 @@
     var on = GC.store.get('gc.panelsOn', !small);
     function show(v) { document.body.dataset.panels = v ? 'on' : 'off'; $('panelsToggle').setAttribute('aria-expanded', String(v)); }
     show(on);
-    $('panelsToggle').addEventListener('click', function () { on = document.body.dataset.panels !== 'on'; show(on); GC.store.set('gc.panelsOn', on); });
+    var arm = function () {};
+    $('panelsToggle').addEventListener('click', function () { on = document.body.dataset.panels !== 'on'; show(on); GC.store.set('gc.panelsOn', on); arm(); });
 
-    // Panels fade after 10 seconds with the pointer off them and no touch; hovering, tapping or focusing one brings it back.
+    // Panels minimise (the same as ☰) after 10 seconds with the pointer off them and no touch. ☰ opens them again. The saved choice is not changed.
     var idleT = 0, inside = false, panelsEl = $('panels');
-    function arm() {
-      clearTimeout(idleT); document.body.classList.remove('idle');
-      if (!inside) idleT = setTimeout(function () { document.body.classList.add('idle'); }, 10000);
-    }
+    arm = function () {
+      clearTimeout(idleT);
+      if (!inside && document.body.dataset.panels === 'on') idleT = setTimeout(function () { show(false); }, 10000);
+    };
     panelsEl.addEventListener('pointerenter', function () { inside = true; arm(); });
     panelsEl.addEventListener('pointerleave', function () { inside = false; arm(); });
     panelsEl.addEventListener('pointerdown', arm);
