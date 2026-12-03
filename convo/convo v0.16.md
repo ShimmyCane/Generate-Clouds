@@ -1,0 +1,27 @@
+# Generate Clouds — convo v0.16 (2026-12-02)
+
+## Request
+The project owner shared three cloud photographs and asked for help naming them and putting them into the weather model.
+
+## Identification
+See `research/06 cloud identification - three photographs.md`. In short: (1) stratocumulus stratiformis opacus with undulatus, (2) altocumulus stratiformis perlucidus in rows, (3) altocumulus stratiformis perlucidus with floccus.
+
+## Built (0.8.0)
+- Cloud forms in `js/skymodel.js`: stratocumulus (undulatus, perlucidus, opacus) and altocumulus (undulatus, perlucidus, opacus, floccus), named in the reading panel with the reason.
+- Rows across the wind in `js/shader.js` (`uRow`, stretch in `uL0w.z` / `uL1w.z`).
+- Altostratus now needs humid air, thickening high cloud or steady rain; dry mostly-covered mid layers stay altocumulus.
+- Four atlas samples: Stratocumulus in rows (dusk), Altocumulus perlucidus, Altocumulus in rows, Altocumulus floccus.
+
+## Open questions for the project owner
+1. Are the genus calls right (especially photo 2: altocumulus or stratocumulus)? That changes the cell size.
+2. Should the Adjust panel get a hand-set form (rows on or off)?
+3. Not drawn: radiatus, castellanus, lenticularis, virga.
+
+## Checked (headless, made-up replies)
+Altocumulus perlucidus, rows and floccus render as small clumps with blue gaps, close to the photographs (clump size cut from 0.7 to 0.2 km). Known gap: the dusk stratocumulus sheet still leaves a clear patch overhead even at full cover and with rows off; this was already so before 0.8.0 and is not yet fixed. Also fixed: `#atlas=` links now accept ids with a hyphen.
+
+## Round 2 (2026-12-03): four more photographs
+Identified in `research/06` (round 2). Built: cumulus humilis / mediocris with streets (pattern stretched along the wind; negative stretch in `uL0w.z`), tighter undulatus rows by shear, samples "Cumulus in streets" and "Ripples from above at sunset". Rendered and checked headless. Not built: flat-based upper sheet, taller bumps on packed decks. Open: which of the photographed forms the owner likes most, to tune first.
+
+## Built after round 2
+Sharp lower edge for full mid sheets and altostratus; heaps growing out of stratocumulus when CAPE is 150 or more; sample "Lumpy deck from above". Checked with one headless render. PR #3 merged on the owner's "Build it and merge".

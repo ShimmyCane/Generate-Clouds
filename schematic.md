@@ -2,7 +2,7 @@
 
 **Track: B. Studio design** (a 3-D sky study and backdrop maker for renderings). Palette: sky-blue ink on cloud-white paper, because the subject is the sky. Panels collapsible, open on a large screen, closed on a phone.
 
-Status: MVP 0.6.1 (2026-11-18). Headless-tested with made-up weather replies. Not yet run against the live weather service, and not yet on an iPad.
+Status: 0.8.0 (2026-12-02). Cloud forms added (see below). Headless-tested with made-up weather replies. Not yet run against the live weather service, and not yet on an iPad.
 
 ## Purpose
 
@@ -65,6 +65,17 @@ Three layers. Low and mid are volumes; high is a thin sheet.
 - **Haze** = 0.6 + 6.5 × aerosol optical depth (or 0.7 + PM2.5 / 12, or 40 / visibility km), raised above 85% humidity; tinted brown by PM2.5, tan by dust.
 - **Time lapse**: 900 s of sky. Each layer drifts with its wind, shapes change slowly, cover moves toward the next hour's value, and the sun moves.
 - **Same place and hour → same sky** (the noise seed comes from latitude, longitude and the hour).
+
+## Cloud forms (0.8.0)
+
+Species and varieties on top of the genus, judged from photographs (`research/06 cloud identification - three photographs.md`). The data cannot see shape, so rules decide, and the reading panel names the form and why.
+
+- **Stratocumulus:** undulatus (wind change ≥ 10 m/s between 850 and 500 hPa and moist air: lumps stretched into rows across the wind), perlucidus (cover under 85%), opacus (85% or more).
+- **Altocumulus:** floccus (cover under 45% and CAPE over 300: small ragged tufts), undulatus (wind change ≥ 10 m/s), perlucidus (cover 50–90%, held at 78% so gaps stay), opacus (90% or more).
+- **Cumulus (round 2):** humilis (CAPE under 250) or mediocris; "in streets" (low wind ≥ 6 m/s, wind change < 8 m/s, cover < 70%) stretches the pattern along the wind. Rows for undulatus tighten with shear (1.6 to 3).
+- **Mid layer change:** altostratus now needs humidity ≥ 75%, high cover ≥ 60% or steady rain; otherwise a mostly covered mid layer is altocumulus.
+- **Drawing:** rows are the cloud pattern squeezed across the wind direction (`uRow`, stretch in `uL0w.z` / `uL1w.z`).
+- **Atlas:** Stratocumulus in rows, Altocumulus perlucidus, Altocumulus in rows, Altocumulus floccus, Cumulus in streets, Ripples from above at sunset, Lumpy deck from above. Full mid sheets and altostratus have a flat sharp base; stratocumulus with CAPE ≥ 150 grows heaps out of the sheet.
 
 ## Zoom and sharpness (0.2.0)
 

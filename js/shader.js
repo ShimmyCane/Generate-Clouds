@@ -45,6 +45,7 @@ uniform int uTSteps; uniform float uTGrow;                       // terrain: ste
 uniform vec4 uSea;               // wave height km, clock s, wind heading (radians), wind m/s
 uniform vec4 uReg;               // weight of the regional data, half-width km, far-away variety, (unused)
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
+uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
 uniform vec4 uPrecip;            // 0 none 1 rain 2 snow 3 sleet, strength 0..1, share of sky raining, slant
 uniform vec4 uFeat;              // x, z km from the camera, 0 none 1 funnel 2 microburst, strength
@@ -184,6 +185,12 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float wxm = noise(vec3(q.x * 0.11, uEvolve * 0.25 + uSeed.z, q.z * 0.11));
   float cov = mix(az * mix(0.45, 1.55, wxm), 1.0, smoothstep(0.82, 1.0, az));
   cov = clamp(cov * (1.0 - B.z * hn) + B.w * cov * smoothstep(0.55, 0.9, hn), 0.0, 1.0);
+  if (abs(W.z) > 1.0) {                              // undulatus (after the cover patches are set): stretch the pattern across the wind, so the clumps line up in rows
+    vec2 wdir = gLay < 0.5 ? uRow.xy : uRow.zw; vec2 qx = q.xz - uSeed.xz;
+    float al = dot(qx, wdir); float cr = dot(qx, vec2(-wdir.y, wdir.x));
+    qx = W.z > 0.0 ? wdir * al + vec2(-wdir.y, wdir.x) * (cr / W.z) : wdir * (al / -W.z) + vec2(-wdir.y, wdir.x) * cr;   // negative: stretched along the wind (streets)
+    q.xz = qx + uSeed.xz;
+  }
   float prof = smoothstep(0.0, B.y, hn) * smoothstep(1.0, 0.82, hn);
   float n = (cheap == 1) ? fbm2(q) : fbm4(q);
   float thr = mix(0.80, 0.30, cov);

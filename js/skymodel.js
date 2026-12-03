@@ -18,8 +18,8 @@
     nimbostratus:  { name: 'Nimbostratus',      thick: 3.0, cell: 5.0, soft: 0.30, taper: 0,    anvil: 0,   dens: 9, detail: 0.30 }
   };
   var MID = {
-    altocumulus:   { name: 'Altocumulus', thick: 0.5, cell: 0.7, soft: 0.30, taper: 0.30, anvil: 0, dens: 9, detail: 0.50 },
-    altostratus:   { name: 'Altostratus', thick: 1.2, cell: 5.0, soft: 0.35, taper: 0,    anvil: 0, dens: 5, detail: 0.20 }
+    altocumulus:   { name: 'Altocumulus', thick: 0.5, cell: 0.2, soft: 0.30, taper: 0.30, anvil: 0, dens: 9, detail: 0.50 },
+    altostratus:   { name: 'Altostratus', thick: 1.2, cell: 5.0, soft: 0.12, taper: 0,    anvil: 0, dens: 5, detail: 0.20 }
   };
   var HIGH = {
     cirrus:        { name: 'Cirrus',       stretch: 0.16, scale: 2.4,  opacity: 0.45 },
@@ -72,7 +72,9 @@
     var lowTop = lowKey === 'cumulonimbus' ? tropo - 2 : lowBase + lowT.thick + (lowKey === 'cumulus' ? clamp(cape / 1500, 0, 0.6) : 0);
 
     // ----- mid layer -----
-    var midKey = covMid >= 0.7 ? 'altostratus' : 'altocumulus', midT = MID[midKey];
+    // Altostratus is a deep moist sheet (ahead of a front: humid air, thickening cirrostratus, or steady rain). A dry mid layer that
+    // covers most of the sky is still altocumulus (stratiformis), with gaps between the clumps.
+    var midKey = (covMid >= 0.7 && (wx.rh >= 75 || covHigh >= 0.6 || steady)) ? 'altostratus' : 'altocumulus', midT = MID[midKey];
     var midBase = clamp((wx.frz == null ? 3.2 : wx.frz) + 0.5, 2.5, 5.5);
     var midOn = covMid > 0.02;
     if (midOn && lowTop > midBase - 0.3) {
@@ -94,6 +96,34 @@
     if (ov.windD != null) { var turn = ov.windD - wLow.d; wLow = { s: wLow.s, d: ov.windD }; wMid = { s: wMid.s, d: wMid.d + turn }; w300 = { s: w300.s, d: w300.d + turn }; }
     var vLow = vel(wLow), vMid = vel(wMid), vHigh = vel(w300);
 
+
+    // ----- cloud forms: species and variety (what the clumps look like) -----
+    // Wind shear between 850 and 500 hPa lines clumps up into rows across the wind (undulatus); unstable air aloft (CAPE as the
+    // stand-in, no mid-level reading is free) gives ragged tufts (floccus). The data cannot see these directly: the rules are
+    // judged from photographs and the cloud atlas, and the reading says so.
+    var shV = [vMid[0] - vLow[0], vMid[1] - vLow[1]], shear = Math.sqrt(shV[0] * shV[0] + shV[1] * shV[1]) * 1000;     // m/s
+    function unit(v) { var m = Math.sqrt(v[0] * v[0] + v[1] * v[1]); return m < 1e-9 ? [1, 0] : [v[0] / m, v[1] / m]; }
+    var rowLow = [1, 0], rowMid = [1, 0], lowRows = 1, midRows = 1, lowForm = '', lowFormWhy = '', midForm = '', midFormWhy = '', midCap = 1;
+    if (lowKey === 'cumulus') {
+      var sp850 = Math.sqrt(vLow[0] * vLow[0] + vLow[1] * vLow[1]) * 1000;
+      lowForm = cape >= 250 ? 'mediocris' : 'humilis'; lowFormWhy = cape >= 250 ? 'the air is unstable enough (CAPE ' + Math.round(cape) + ' J/kg) for heaps taller than they are wide' : 'the air is only mildly unstable, so the heaps stay flatter than they are tall';
+      if (sp850 >= 6 && shear < 8 && covLow < 0.7 && cape < 900) { lowForm += ' in streets'; lowRows = -3; rowLow = unit(vLow); lowFormWhy += '. A steady wind of ' + Math.round(sp850) + ' m/s with little change in direction or speed aloft lines the heaps up along the wind (cloud streets)'; }
+    }
+    if (lowKey === 'stratocumulus') {
+      if (shear >= 10 && spread < 6) { lowForm = 'stratiformis undulatus'; lowRows = clamp(1 + shear / 10, 1.6, 3); rowLow = unit(vLow); lowFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km while the air is moist, which lines the lumps into rows across the wind'; }
+      else if (covLow < 0.85) { lowForm = 'stratiformis perlucidus'; lowFormWhy = 'the sheet is not quite full, so blue shows between the lumps'; }
+      else { lowForm = 'stratiformis opacus'; lowFormWhy = 'the sheet is full, so no gaps show'; }
+    }
+    if (midOn && midKey === 'altocumulus') {
+      if (covMid < 0.45 && cape > 300) { midForm = 'floccus'; midFormWhy = 'the air is unstable (CAPE ' + Math.round(cape) + ' J/kg) and the cover is light, so the clumps stay small and ragged'; }
+      else if (shear >= 10) { midForm = 'stratiformis undulatus'; midRows = clamp(1 + shear / 10, 1.6, 3); rowMid = unit(vMid); midFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km, which lines the clumps into rows across the wind'; }
+      else if (covMid < 0.5) { midForm = ''; }
+      else if (covMid < 0.9) { midForm = 'stratiformis perlucidus'; midCap = 0.78; midFormWhy = 'a broad sheet of clumps with small gaps of blue between them'; }
+      else { midForm = 'stratiformis opacus'; midFormWhy = 'the sheet is nearly full, so the gaps close up'; }
+      if (midForm === 'stratiformis opacus') midT = { name: midT.name, thick: midT.thick, cell: midT.cell, soft: 0.06, taper: midT.taper, anvil: 0, dens: midT.dens, detail: midT.detail };   // a full sheet has a flat, sharp lower edge
+      if (midForm === 'floccus') midT = { name: midT.name, thick: 0.4, cell: 0.13, soft: 0.12, taper: 0.45, anvil: 0, dens: 11, detail: 0.85 };
+    }
+
     // ----- haze -----
     var hz = 1, hzWhy = 'no air-quality reading, a clean sky is assumed';
     if (wx.aod != null) { hz = 0.6 + wx.aod * 6.5; hzWhy = 'aerosol optical depth ' + wx.aod.toFixed(2); }
@@ -114,7 +144,8 @@
     if (lowKey === 'cumulus' && cape > 250) {
       var tall = Math.min(lowT.thick * (1.6 + cape / 700), 3.2), share = clamp((cape - 150) / 2500, 0.06, 0.3) * (0.7 + 0.6 * rnd(1));
       vary = [share, (lowTop - lowBase) / tall]; lowTop = lowBase + tall; mixNote = ', with about ' + pct(share) + ' of the heaps growing taller';
-    } else if (lowKey === 'stratocumulus') { vary = [0.2 + 0.15 * rnd(2), 0.7]; lowTop = lowBase + (lowTop - lowBase) / 0.7; mixNote = ', thicker in places'; }
+    } else if (lowKey === 'stratocumulus' && cape >= 150) { vary = [0.3 + 0.2 * rnd(2), 0.45]; lowTop = lowBase + (lowTop - lowBase) / 0.45; mixNote = ', with heaps growing up out of the sheet (CAPE ' + Math.round(cape) + ' J/kg)'; }
+    else if (lowKey === 'stratocumulus') { vary = [0.2 + 0.15 * rnd(2), 0.7]; lowTop = lowBase + (lowTop - lowBase) / 0.7; mixNote = ', thicker in places'; }
     else if (lowKey === 'congestus') { vary = [0.35 + 0.2 * rnd(3), 0.38]; mixNote = ', towers among smaller cumulus'; }
     else if (lowKey === 'cumulonimbus') { vary = [0.32 + 0.16 * rnd(4), 0.28]; mixNote = ', storm towers among lower cumulus'; }
     if (midOn && lowTop > midBase - 0.3 && lowKey !== 'cumulonimbus' && lowKey !== 'congestus') lowTop = Math.max(lowBase + 0.4, midBase - 0.3);
@@ -156,9 +187,9 @@
     // ----- the reading -----
     var sp = GC.Sun.pos(utcMs, place.lat, place.lon);
     R.push({ icon: '☀️', head: 'Sun', text: (sp.el >= 0 ? Math.abs(sp.el).toFixed(0) + '° above' : Math.abs(sp.el).toFixed(0) + '° below') + ' the horizon, toward ' + GC.compass(sp.az) + ' (' + Math.round(sp.az) + '°). ' + GC.Sun.phase(sp.el) + '.' });
-    if (covLow > 0.02) R.push({ icon: '☁️', head: 'Low: ' + lowT.name, text: pct(covLow) + ' of the sky' + mixNote + ', from ' + km(lowBase) + ' to ' + km(lowTop) + '. Why this type: ' + why + '. Base height: air ' + wx.t.toFixed(0) + '°C and dew point ' + td.toFixed(0) + '°C are ' + spread.toFixed(0) + '° apart, × 125 m ≈ ' + km(0.125 * spread) + '.' });
+    if (covLow > 0.02) R.push({ icon: '☁️', head: 'Low: ' + lowT.name + (lowForm ? ' ' + lowForm : ''), text: pct(covLow) + ' of the sky' + mixNote + ', from ' + km(lowBase) + ' to ' + km(lowTop) + '. Why this type: ' + why + (lowForm ? '. Why this form: ' + lowFormWhy : '') + '. Base height: air ' + wx.t.toFixed(0) + '°C and dew point ' + td.toFixed(0) + '°C are ' + spread.toFixed(0) + '° apart, × 125 m ≈ ' + km(0.125 * spread) + '.' });
     else R.push({ icon: '☁️', head: 'Low', text: 'No low cloud in the data.' });
-    if (midOn) R.push({ icon: '🌥️', head: 'Mid: ' + midT.name, text: pct(covMid) + ' at ' + km(midBase) + '. ' + (midKey === 'altostratus' ? 'Over 70% reads as one sheet.' : 'Under 70% reads as broken clumps.') });
+    if (midOn) R.push({ icon: '🌥️', head: 'Mid: ' + midT.name + (midForm ? ' ' + midForm : ''), text: pct(covMid) + ' at ' + km(midBase) + '. ' + (midKey === 'altostratus' ? 'Over 70% with humid air or thickening high cloud reads as one sheet.' : (midForm ? 'Form: ' + midFormWhy + '. ' : '') + 'Clumps, not a sheet: dry air keeps it altocumulus.') });
     else if (covMid > 0.02) R.push({ icon: '🌥️', head: 'Mid', text: pct(covMid) + ' in the data, already inside the deep ' + lowT.name.toLowerCase() + '.' });
     if (covHigh > 0.02) R.push({ icon: '🪶', head: 'High: ' + highT.name, text: pct(covHigh) + ' at ' + km(highH) + ', ice crystals. Wind up there ' + Math.round(w300.s) + ' m/s.' });
     R.push({ icon: '💨', head: 'Wind', text: 'Low clouds drift toward ' + toward(wLow) + ' at ' + wLow.s.toFixed(0) + ' m/s' + (wx.w850 ? ' (measured near 1.5 km)' : ' (estimated from the ground wind)') + '. In 15 minutes they move ' + (wLow.s * 0.9).toFixed(1) + ' km; the high layer moves ' + (w300.s * 0.9).toFixed(0) + ' km.' });
@@ -177,7 +208,7 @@
 
     var model = {
       wx: wx, place: place, utcMs: utcMs, reading: R,
-      types: { low: lowKey, mid: midKey, high: highKey }, precipKind: ['none', 'rain', 'snow', 'sleet'][pKind], vary: vary, cmix: cmix,
+      types: { low: lowKey, mid: midKey, high: highKey, lowForm: lowForm, midForm: midForm }, precipKind: ['none', 'rain', 'snow', 'sleet'][pKind], vary: vary, cmix: cmix,
       summary: { low: covLow, mid: midOn ? covMid : 0, high: covHigh, lowBase: lowBase, lowTop: lowTop, midBase: midBase, highH: highH, haze: hz, windS: wLow.s, windD: ((wLow.d % 360) + 360) % 360 }
     };
 
@@ -185,6 +216,7 @@
       var ms = utcMs + simT * 1000, p = GC.Sun.pos(ms, place.lat, place.lon), s = GC.Sun.dir(p), f = simT / 3600;
       var cl = ov.low != null ? covLow : clamp(covLow + (nxt.low - wx.low) * f, 0, 1);
       var cm = !midOn ? 0 : ov.mid != null ? covMid : clamp(covMid + (nxt.mid - wx.mid) * f, 0, 1);
+      cm = Math.min(cm, midCap);
       var ch = ov.high != null ? covHigh : clamp(covHigh + (nxt.high - wx.high) * f, 0, 1);
       var grey = function (c, k) { var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return c.map(function (v) { return v + (l - v) * k; }); };
       var sun0 = grey(GC.Atmo.sunAt((lowBase + Math.min(lowTop, lowBase + 2)) / 2, s, hz), 0.6 * cl * cl).map(function (v) { return v * (1 - 0.45 * cm) * (1 - 0.25 * ch); });
@@ -204,8 +236,8 @@
       return {
         sunEl: p.el, sunAz: p.az, sunDir: s, sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
-        L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl, 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, 0, lowT.detail],
-        L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, 0, midT.detail],
+        L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl, 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail],
+        L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
         vary: vary, cmix: cmix, precip: [pKind, pKind ? pStrength : 0, pShare, clamp(wx.wind.s / 12, 0, 1.2)],
