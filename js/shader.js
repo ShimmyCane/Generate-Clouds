@@ -185,10 +185,10 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float wxm = noise(vec3(q.x * 0.11, uEvolve * 0.25 + uSeed.z, q.z * 0.11));
   float cov = mix(az * mix(0.45, 1.55, wxm), 1.0, smoothstep(0.82, 1.0, az));
   cov = clamp(cov * (1.0 - B.z * hn) + B.w * cov * smoothstep(0.55, 0.9, hn), 0.0, 1.0);
-  if (W.z > 1.0) {                              // undulatus (after the cover patches are set): stretch the pattern across the wind, so the clumps line up in rows
+  if (abs(W.z) > 1.0) {                              // undulatus (after the cover patches are set): stretch the pattern across the wind, so the clumps line up in rows
     vec2 wdir = gLay < 0.5 ? uRow.xy : uRow.zw; vec2 qx = q.xz - uSeed.xz;
     float al = dot(qx, wdir); float cr = dot(qx, vec2(-wdir.y, wdir.x));
-    qx = wdir * al + vec2(-wdir.y, wdir.x) * (cr / W.z);
+    qx = W.z > 0.0 ? wdir * al + vec2(-wdir.y, wdir.x) * (cr / W.z) : wdir * (al / -W.z) + vec2(-wdir.y, wdir.x) * cr;   // negative: stretched along the wind (streets)
     q.xz = qx + uSeed.xz;
   }
   float prof = smoothstep(0.0, B.y, hn) * smoothstep(1.0, 0.82, hn);

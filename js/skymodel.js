@@ -104,14 +104,19 @@
     var shV = [vMid[0] - vLow[0], vMid[1] - vLow[1]], shear = Math.sqrt(shV[0] * shV[0] + shV[1] * shV[1]) * 1000;     // m/s
     function unit(v) { var m = Math.sqrt(v[0] * v[0] + v[1] * v[1]); return m < 1e-9 ? [1, 0] : [v[0] / m, v[1] / m]; }
     var rowLow = [1, 0], rowMid = [1, 0], lowRows = 1, midRows = 1, lowForm = '', lowFormWhy = '', midForm = '', midFormWhy = '', midCap = 1;
+    if (lowKey === 'cumulus') {
+      var sp850 = Math.sqrt(vLow[0] * vLow[0] + vLow[1] * vLow[1]) * 1000;
+      lowForm = cape >= 250 ? 'mediocris' : 'humilis'; lowFormWhy = cape >= 250 ? 'the air is unstable enough (CAPE ' + Math.round(cape) + ' J/kg) for heaps taller than they are wide' : 'the air is only mildly unstable, so the heaps stay flatter than they are tall';
+      if (sp850 >= 6 && shear < 8 && covLow < 0.7 && cape < 900) { lowForm += ' in streets'; lowRows = -3; rowLow = unit(vLow); lowFormWhy += '. A steady wind of ' + Math.round(sp850) + ' m/s with little change in direction or speed aloft lines the heaps up along the wind (cloud streets)'; }
+    }
     if (lowKey === 'stratocumulus') {
-      if (shear >= 10 && spread < 6) { lowForm = 'stratiformis undulatus'; lowRows = 2.0; rowLow = unit(vLow); lowFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km while the air is moist, which lines the lumps into rows across the wind'; }
+      if (shear >= 10 && spread < 6) { lowForm = 'stratiformis undulatus'; lowRows = clamp(1 + shear / 10, 1.6, 3); rowLow = unit(vLow); lowFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km while the air is moist, which lines the lumps into rows across the wind'; }
       else if (covLow < 0.85) { lowForm = 'stratiformis perlucidus'; lowFormWhy = 'the sheet is not quite full, so blue shows between the lumps'; }
       else { lowForm = 'stratiformis opacus'; lowFormWhy = 'the sheet is full, so no gaps show'; }
     }
     if (midOn && midKey === 'altocumulus') {
       if (covMid < 0.45 && cape > 300) { midForm = 'floccus'; midFormWhy = 'the air is unstable (CAPE ' + Math.round(cape) + ' J/kg) and the cover is light, so the clumps stay small and ragged'; }
-      else if (shear >= 10) { midForm = 'stratiformis undulatus'; midRows = 1.8; rowMid = unit(vMid); midFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km, which lines the clumps into rows across the wind'; }
+      else if (shear >= 10) { midForm = 'stratiformis undulatus'; midRows = clamp(1 + shear / 10, 1.6, 3); rowMid = unit(vMid); midFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km, which lines the clumps into rows across the wind'; }
       else if (covMid < 0.5) { midForm = ''; }
       else if (covMid < 0.9) { midForm = 'stratiformis perlucidus'; midCap = 0.78; midFormWhy = 'a broad sheet of clumps with small gaps of blue between them'; }
       else { midForm = 'stratiformis opacus'; midFormWhy = 'the sheet is nearly full, so the gaps close up'; }

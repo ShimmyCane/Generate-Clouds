@@ -19,3 +19,6 @@ See `research/06 cloud identification - three photographs.md`. In short: (1) str
 
 ## Checked (headless, made-up replies)
 Altocumulus perlucidus, rows and floccus render as small clumps with blue gaps, close to the photographs (clump size cut from 0.7 to 0.2 km). Known gap: the dusk stratocumulus sheet still leaves a clear patch overhead even at full cover and with rows off; this was already so before 0.8.0 and is not yet fixed. Also fixed: `#atlas=` links now accept ids with a hyphen.
+
+## Round 2 (2026-12-03): four more photographs
+Identified in `research/06` (round 2). Built: cumulus humilis / mediocris with streets (pattern stretched along the wind; negative stretch in `uL0w.z`), tighter undulatus rows by shear, samples "Cumulus in streets" and "Ripples from above at sunset". Rendered and checked headless. Not built: flat-based upper sheet, taller bumps on packed decks. Open: which of the photographed forms the owner likes most, to tune first.
