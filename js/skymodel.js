@@ -19,7 +19,7 @@
   };
   var MID = {
     altocumulus:   { name: 'Altocumulus', thick: 0.5, cell: 0.2, soft: 0.30, taper: 0.30, anvil: 0, dens: 9, detail: 0.50 },
-    altostratus:   { name: 'Altostratus', thick: 1.2, cell: 5.0, soft: 0.35, taper: 0,    anvil: 0, dens: 5, detail: 0.20 }
+    altostratus:   { name: 'Altostratus', thick: 1.2, cell: 5.0, soft: 0.12, taper: 0,    anvil: 0, dens: 5, detail: 0.20 }
   };
   var HIGH = {
     cirrus:        { name: 'Cirrus',       stretch: 0.16, scale: 2.4,  opacity: 0.45 },
@@ -120,6 +120,7 @@
       else if (covMid < 0.5) { midForm = ''; }
       else if (covMid < 0.9) { midForm = 'stratiformis perlucidus'; midCap = 0.78; midFormWhy = 'a broad sheet of clumps with small gaps of blue between them'; }
       else { midForm = 'stratiformis opacus'; midFormWhy = 'the sheet is nearly full, so the gaps close up'; }
+      if (midForm === 'stratiformis opacus') midT = { name: midT.name, thick: midT.thick, cell: midT.cell, soft: 0.06, taper: midT.taper, anvil: 0, dens: midT.dens, detail: midT.detail };   // a full sheet has a flat, sharp lower edge
       if (midForm === 'floccus') midT = { name: midT.name, thick: 0.4, cell: 0.13, soft: 0.12, taper: 0.45, anvil: 0, dens: 11, detail: 0.85 };
     }
 
@@ -143,7 +144,8 @@
     if (lowKey === 'cumulus' && cape > 250) {
       var tall = Math.min(lowT.thick * (1.6 + cape / 700), 3.2), share = clamp((cape - 150) / 2500, 0.06, 0.3) * (0.7 + 0.6 * rnd(1));
       vary = [share, (lowTop - lowBase) / tall]; lowTop = lowBase + tall; mixNote = ', with about ' + pct(share) + ' of the heaps growing taller';
-    } else if (lowKey === 'stratocumulus') { vary = [0.2 + 0.15 * rnd(2), 0.7]; lowTop = lowBase + (lowTop - lowBase) / 0.7; mixNote = ', thicker in places'; }
+    } else if (lowKey === 'stratocumulus' && cape >= 150) { vary = [0.3 + 0.2 * rnd(2), 0.45]; lowTop = lowBase + (lowTop - lowBase) / 0.45; mixNote = ', with heaps growing up out of the sheet (CAPE ' + Math.round(cape) + ' J/kg)'; }
+    else if (lowKey === 'stratocumulus') { vary = [0.2 + 0.15 * rnd(2), 0.7]; lowTop = lowBase + (lowTop - lowBase) / 0.7; mixNote = ', thicker in places'; }
     else if (lowKey === 'congestus') { vary = [0.35 + 0.2 * rnd(3), 0.38]; mixNote = ', towers among smaller cumulus'; }
     else if (lowKey === 'cumulonimbus') { vary = [0.32 + 0.16 * rnd(4), 0.28]; mixNote = ', storm towers among lower cumulus'; }
     if (midOn && lowTop > midBase - 0.3 && lowKey !== 'cumulonimbus' && lowKey !== 'congestus') lowTop = Math.max(lowBase + 0.4, midBase - 0.3);

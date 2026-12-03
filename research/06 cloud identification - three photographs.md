@@ -65,4 +65,6 @@ Photos are not in the repo; no places are named.
 | Cumulus, low wind 6 m/s or more, wind change under 8 m/s, cover under 70%, CAPE under 900 | in streets: pattern stretched along the wind (3×) |
 | Undulatus rows | stretch = 1 + wind change / 10, held between 1.6 and 3 |
 
-**Not done:** sharp flat base on the upper grey sheet; taller bumps on closely packed decks; real streets need the wind to be steady with height, which the data only approximates.
+**Also built (2026-12-03):** a full altocumulus sheet (opacus) and altostratus now have a flat, sharp lower edge; stratocumulus with CAPE of 150 or more grows heaps up out of the sheet; sample "Lumpy deck from above".
+
+**Not done:** real streets need the wind to be steady with height, which the data only approximates.

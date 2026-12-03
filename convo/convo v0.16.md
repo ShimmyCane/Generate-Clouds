@@ -22,3 +22,6 @@ Altocumulus perlucidus, rows and floccus render as small clumps with blue gaps, 
 
 ## Round 2 (2026-12-03): four more photographs
 Identified in `research/06` (round 2). Built: cumulus humilis / mediocris with streets (pattern stretched along the wind; negative stretch in `uL0w.z`), tighter undulatus rows by shear, samples "Cumulus in streets" and "Ripples from above at sunset". Rendered and checked headless. Not built: flat-based upper sheet, taller bumps on packed decks. Open: which of the photographed forms the owner likes most, to tune first.
+
+## Built after round 2
+Sharp lower edge for full mid sheets and altostratus; heaps growing out of stratocumulus when CAPE is 150 or more; sample "Lumpy deck from above". Checked with one headless render. PR #3 merged on the owner's "Build it and merge".
