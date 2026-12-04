@@ -26,6 +26,9 @@ Python with numpy, scripts not kept (project rule). Drop-size mixes of Marshall�
 - 3 mm/h steady rain: dense slanted streaks under a dark sky, shafts merging into a grey wall at distance.
 - 3 mm/h snow (the same sky at −3 °C): near whiteout, flakes slanting with the wind.
 
+## Added in 0.8.3
+Wind is no longer a constant slant: gusts, lulls and direction swings, from `04 wind and gusts.md`.
+
 ## Not done
 - Rain and snow sound; wet ground (darkening, puddle reflection); splashes; snow settling on the ground.
 - A convective rain mix with its own larger drops (only the fall speed is raised).

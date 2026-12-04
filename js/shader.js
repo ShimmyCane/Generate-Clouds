@@ -47,6 +47,7 @@ uniform vec4 uReg;               // weight of the regional data, half-width km, 
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
 uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
+uniform vec4 uGust;             // wind gustiness (sd / mean), direction swing (radians), rain fall speed (m/s), unused
 uniform float uBow; uniform float uBowV; uniform float uBeta; uniform sampler2D uBowTex;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
              // how vivid a bow would be: big drops 1, steady rain 0.7, drizzle 0.3
 uniform vec4 uPrecip;            // 0 none 1 rain 2 snow 3 sleet, strength 0..1, share of sky raining, slant
@@ -505,6 +506,14 @@ vec3 seaColor(vec3 pl, vec3 rd, float t) {
 }
 
 // ---------- weather under the clouds ----------
+// Gusty wind (research/rain/04): fluctuation of the wind, about 1 standard deviation, at a place xz (km) and time t (s).
+// Gusts are carried along by the mean wind (frozen turbulence), last about 10 to 40 s, with slower surges and lulls over minutes.
+float gustF(vec2 xz, float t, float k) {
+  vec2 wd = vec2(cos(uSea.z), sin(uSea.z));
+  vec2 p = xz - wd * (uSea.w * 0.001 * t);
+  float f = 0.7 * noise(vec3(p / 0.15 + k * 17.0, t * 0.02 + 3.0 * k)) + 0.3 * noise(vec3(p / 0.6 + 5.0 + k * 3.0, t * 0.01 + 9.0));
+  return (f - 0.5) * 5.5;
+}
 float rainCell(vec2 xz) {                                         // 0..1: is precipitation falling on this spot?
   if (uPrecip.z >= 0.99) return 1.0;
   vec2 q = (xz - uL0w.xy) / uL0b.x + uSeed.xz;
@@ -544,7 +553,14 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
     float t = t0 + (float(i) + jit) * dt;
     vec3 pl = vec3(rd.x * t, uAlt + rd.y * t, rd.z * t);
     float h = hsOf(pl);
-    vec2 s = pl.xz - wdir * uPrecip.w * max(base - h, 0.0);       // the drop left the cloud upwind of here
+    // The drop left the cloud upwind of here, by the wind it fell through. A long fall averages many gusts (the curtain sways a little);
+    // the last metres feel each gust (streaks near the ground flick).
+    vec2 gp = pl.xz + uCamXZ; float tau = max(base - h, 0.0) * 1000.0 / max(uGust.z, 0.5); float Ti = 150.0 / max(uSea.w, 1.0);
+    float gA = (gustF(gp, uSea.y, 0.0) + gustF(gp, uSea.y - 0.5 * tau, 0.0) + gustF(gp, uSea.y - tau, 0.0)) / 3.0;
+    gA *= mix(1.0, min(1.5, sqrt(min(1.0, 2.0 * Ti / max(tau, 1.0))) / 0.58), smoothstep(Ti, 3.0 * Ti, tau));
+    float sw = uGust.y * gustF(gp, uSea.y - 0.5 * tau, 1.0);
+    vec2 wdg = vec2(cos(uSea.z + sw), sin(uSea.z + sw));
+    vec2 s = pl.xz - wdg * (uPrecip.w * clamp(1.0 + uGust.x * gA, 0.05, 3.0)) * max(base - h, 0.0);
     float c = rainCell(s);
     if (c > 0.0) {
       float streak = (0.35 + 1.3 * noise(vec3(s * 2.3, 3.0))) * (0.6 + 0.8 * noise(vec3(s * 8.0, 5.0)));
@@ -554,7 +570,7 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   }
   if (od <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   float snowy = uPrecip.x > 1.5 ? (uPrecip.x > 2.5 ? 0.5 : 1.0) : 0.0;
-  float a = 1.0 - exp(-od * uBeta);                                  // uBeta: extinction per km from the drop-size mix (research/precipitation)
+  float a = 1.0 - exp(-od * uBeta);                                  // uBeta: extinction per km from the drop-size mix (research/rain)
   float mu = dot(rd, uSunDir);
   vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.03 * (1.0 + 7.0 * hg(mu, 0.7));
   vec3 fog = exp(-(tw / od) * uFogK);
@@ -630,17 +646,18 @@ vec3 bolt(vec3 rd, float tMax) {
 }
 // Drops and flakes close to the lens.
 float nearDrops(vec2 sp) {
+  float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5);       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
   for (int L = 0; L < 2; L++) {
     float fl = float(L);
     if (snowy < 0.5 || (uPrecip.x > 2.5 && L == 0)) {
       float sc = 34.0 + 36.0 * fl;
-      vec2 g = vec2(sp.x * sc + sp.y * sc * min(uPrecip.w, 1.5) * 0.5, sp.y * sc * 0.07 + uSea.y * (5.0 + 3.0 * fl));
+      vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y * sc * 0.07 + uSea.y * (5.0 + 3.0 * fl));
       vec2 id = floor(g); vec2 f = fract(g);
       a += step(0.80 - 0.4 * uPrecip.y, hash12(id + fl * 17.0)) * smoothstep(0.09, 0.0, abs(f.x - 0.5)) * smoothstep(0.0, 0.3, f.y) * smoothstep(1.0, 0.5, f.y) * 0.5;
     } else {
       float sc = 16.0 + 18.0 * fl;
-      vec2 g = vec2(sp.x * sc + sin(uSea.y * 0.7 + sp.y * 6.0 + fl) * 0.35 + sp.y * sc * min(uPrecip.w, 1.5) * 0.5, sp.y * sc + uSea.y * (1.1 + 0.8 * fl));
+      vec2 g = vec2(sp.x * sc + sin(uSea.y * 0.7 + sp.y * 6.0 + fl) * 0.35 + sp.y * sc * gw * 0.5, sp.y * sc + uSea.y * (1.1 + 0.8 * fl));
       vec2 id = floor(g); vec2 f = fract(g); float hh = hash12(id + fl * 31.0);
       a += step(0.72 - 0.4 * uPrecip.y, hh) * smoothstep(0.13, 0.03, length(f - 0.5 - (vec2(hh, fract(hh * 7.3)) - 0.5) * 0.5)) * 0.8;
     }

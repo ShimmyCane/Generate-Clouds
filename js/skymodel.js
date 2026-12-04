@@ -168,13 +168,16 @@
     }
     var pStrength = ov.precipI != null ? ov.precipI : clamp(0.3 + wx.precip / 6, 0.3, 1);
     var pShare = ov.precipShare != null ? ov.precipShare : (lowKey === 'nimbostratus' || lowKey === 'stratus') ? 1 : (lowKey === 'cumulonimbus' || lowKey === 'congestus') ? 0.45 : 0.6;
-    // Rain and snow from simulated drop-size mixes (research/precipitation): rate -> how much light is lost per km, how fast it falls, so how far the wind slants it.
+    // Rain and snow from simulated drop-size mixes (research/rain): rate -> how much light is lost per km, how fast it falls, so how far the wind slants it.
     var Rr = ov.precipI != null ? 0.1 * Math.pow(300, ov.precipI) : Math.max(wx.precip, 0.1);            // water-equivalent mm per hour (the hand-set slider runs 0.1 to 30)
     var betaRain = clamp(0.364 * Math.pow(Rr, 0.63), 0.05, 6), betaSnow = clamp(3.33 * Math.pow(Rr, 0.56), 0.3, 9);          // extinction, per km
     var pBeta = pKind === 2 ? betaSnow : pKind === 3 ? 0.5 * (betaRain + betaSnow) : betaRain;
     var vFall = pKind === 2 ? (wx.t > -1 ? 1.6 : 1.0) : pKind === 3 ? 3.5 : 3.88 * Math.pow(Rr, 0.12) * ((showers || storm) ? 1.15 : 1);   // m/s: wet or dry snow; mass-weighted rain drop
     var fallWind = 0.5 * (wx.wind.s + (wx.w850 ? wx.w850.s : wx.wind.s * 1.5));                          // the wind the drops fall through: ground and about 1.5 km
-    var pSlope = clamp(fallWind / vFall, 0, 4);                                                           // km sideways per km fallen
+    var pSlope = clamp(fallWind / vFall, 0, 4);
+    // Gustiness from the reported gust: the strongest 3 s gust of an hour is about 3 standard deviations above the mean (research/rain/04).
+    var gustI = clamp(((wx.gust != null && wx.gust > wx.wind.s ? wx.gust : wx.wind.s * 1.5) - wx.wind.s) / 3 / Math.max(wx.wind.s, 1), 0.06, 0.4);
+    var gustSwing = 0.8 * gustI;                                                           // km sideways per km fallen
     if (pKind && covLow < 0.05) { covLow = 0.5; }                 // something has to carry the rain
     var snowLine = pKind === 2 ? -1 : (wx.frz != null ? wx.frz : Math.max(wx.t, 0) / 6.5) + 0.2;
     var arid = clamp((52 - wx.rh) / 40, 0, 1);
@@ -199,7 +202,7 @@
     if (midOn) R.push({ icon: '🌥️', head: 'Mid: ' + midT.name + (midForm ? ' ' + midForm : ''), text: pct(covMid) + ' at ' + km(midBase) + '. ' + (midKey === 'altostratus' ? 'Over 70% with humid air or thickening high cloud reads as one sheet.' : (midForm ? 'Form: ' + midFormWhy + '. ' : '') + 'Clumps, not a sheet: dry air keeps it altocumulus.') });
     else if (covMid > 0.02) R.push({ icon: '🌥️', head: 'Mid', text: pct(covMid) + ' in the data, already inside the deep ' + lowT.name.toLowerCase() + '.' });
     if (covHigh > 0.02) R.push({ icon: '🪶', head: 'High: ' + highT.name, text: pct(covHigh) + ' at ' + km(highH) + ', ice crystals. Wind up there ' + Math.round(w300.s) + ' m/s.' });
-    R.push({ icon: '💨', head: 'Wind', text: 'Low clouds drift toward ' + toward(wLow) + ' at ' + wLow.s.toFixed(0) + ' m/s' + (wx.w850 ? ' (measured near 1.5 km)' : ' (estimated from the ground wind)') + '. In 15 minutes they move ' + (wLow.s * 0.9).toFixed(1) + ' km; the high layer moves ' + (w300.s * 0.9).toFixed(0) + ' km.' });
+    R.push({ icon: '💨', head: 'Wind', text: 'Low clouds drift toward ' + toward(wLow) + ' at ' + wLow.s.toFixed(0) + ' m/s' + (wx.w850 ? ' (measured near 1.5 km)' : ' (estimated from the ground wind)') + '. In 15 minutes they move ' + (wLow.s * 0.9).toFixed(1) + ' km; the high layer moves ' + (w300.s * 0.9).toFixed(0) + ' km. At the ground the wind averages ' + wx.wind.s.toFixed(0) + ' m/s' + (wx.gust != null ? ' with gusts to ' + wx.gust.toFixed(0) + ' m/s' : '') + '; in the drawn sky it surges and lulls by about ±' + Math.round(gustI * 100) + '% over seconds and swings about ±' + Math.round(gustSwing * 57.3) + '°, which sways falling rain.' });
     R.push({ icon: '🌫️', head: 'Haze', text: hzWhy + (wx.pm25 != null && wx.aod != null ? ', PM2.5 ' + Math.round(wx.pm25) + ' µg/m³' : '') + '. Haze is ' + hz.toFixed(1) + '× a clean sky' + (dirty > 0.3 ? ', tinted brown by pollution.' : dusty > 0.3 ? ', tinted by dust.' : '.') });
     if (wx.precip > 0.1 || storm) R.push({ icon: storm ? '⛈️' : '🌧️', head: storm ? 'Storm' : 'Rain', text: wx.precip.toFixed(1) + ' mm in the hour' + (storm ? ', thunderstorm reported. Lightning flickers while the time lapse plays. Rotation inside a storm, wall clouds and tornado funnels are not in the data and are not drawn.' : '.') });
     if (pKind) R.push({ icon: pKind === 2 ? '🌨️' : '🌧️', head: ['', 'Rain', 'Snow', 'Sleet'][pKind] + ' is drawn', text: 'Why this kind: ' + pWhy + '. It falls under ' + (pShare >= 1 ? 'the whole layer' : 'the thicker parts of the cloud') + ', slanted by the wind.' });
@@ -266,7 +269,7 @@
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, bow: bow, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, bowV: (bowRow + 0.5) / 5,
+        vary: vary, cmix: cmix, bow: bow, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0], bowV: (bowRow + 0.5) / 5,
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint), skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, exposure: clamp(0.26 / scene, 0.35, 110), night: night, rain: rain, flashy: flashy

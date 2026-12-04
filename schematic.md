@@ -79,7 +79,9 @@ Species and varieties on top of the genus, judged from photographs (`research/06
 
 ## Rain and snow (0.8.2)
 
-From simulated drop and flake sizes (`research/precipitation/`): light lost per km is `0.364 × R^0.63` for rain and `3.33 × R^0.56` for snow (R in mm/h of water), so heavy rain is a wall and snow cuts visibility to about 1 km at moderate rates. Slant is wind ÷ fall speed (rain 3 to 7 m/s, wet snow 1.6, dry snow 1.0), so snow streams sideways. Not done: sound, wet ground, splashes, hail.
+From simulated drop and flake sizes (`research/rain/`): light lost per km is `0.364 × R^0.63` for rain and `3.33 × R^0.56` for snow (R in mm/h of water), so heavy rain is a wall and snow cuts visibility to about 1 km at moderate rates. Slant is wind ÷ fall speed (rain 3 to 7 m/s, wet snow 1.6, dry snow 1.0), so snow streams sideways. Not done: sound, wet ground, splashes, hail.
+
+**Gusts (0.8.3).** Wind is a mean plus surges and lulls (`research/rain/04 wind and gusts.md`). Gust intensity is `(gust − wind) ÷ 3 ÷ wind` (0.06 to 0.4) and the direction swing `0.8 ×` that. The rain veil multiplies its slant by a moving noise field carried downwind at the wind speed, averaged down the fall so tall curtains sway little; streaks near the lens follow each gust unaveraged. Only the size of the wobble comes from the data.
 
 ## Rainbows (0.8.1, shape from simulation in 0.8.2)
 
