@@ -32,6 +32,7 @@
   Sun.find = function (kind, dayStartMs, lat, lon) {
     var step = 5 * 60000, best = null, bestEl = -99, prev = Sun.pos(dayStartMs, lat, lon).el;
     var target = { sunrise: 1, golden: 6, sunset: 0.5, dusk: -4 }[kind];
+    if (target === undefined && /^el-?\d+$/.test(kind)) target = +kind.slice(2);      // 'el12': the evening moment the sun is 12 degrees up
     for (var t = dayStartMs + step; t <= dayStartMs + 86400000; t += step) {
       var el = Sun.pos(t, lat, lon).el;
       if (kind === 'noon') { if (el > bestEl) { bestEl = el; best = t; } }

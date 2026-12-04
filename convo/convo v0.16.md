@@ -48,3 +48,6 @@ Compared the rain veil's sunlit brightness with Mie phase sums. The old rule was
 
 ## Round 9 (bows are rarely whole)
 Jimmy: rainbows are rarely complete, some doubles, often from fine mist. Mist bows were already in (pale, broad). Added azimuth gaps so the arc is usually a fragment (0.8.7). Note appended to the last file in `research/rainbow/`.
+
+## Round 10 (bows with different suns, and the sun in front)
+Jimmy: the sample looked like a clear day; real bows vary, high or low depending on the sun, sun behind or in front. Added `sun: 'elN'` to presets and four scenes (bow at 14°, tall at 6°, low at 34°, shower lit from behind). Chose a cloud arrangement with dark rain behind the bow (0.8.8). Note in `research/rainbow/06 simulations.md`.

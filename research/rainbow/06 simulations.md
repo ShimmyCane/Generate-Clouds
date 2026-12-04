@@ -48,3 +48,10 @@ Scalar sun disc (no limb darkening), no polarisation, no cloud-edge contrast, dr
 
 ## Whole rings are rare (0.8.7)
 Jimmy's observation: bows are seldom complete, doubles happen, and many seem to come from fine mist rather than rain. Both fit. Mist and spray (0.05–0.3 mm drops) do give a bow, pale and broad, and drops under 0.05 mm give a white fogbow; large drops give the bright narrow one (the model's five rows already follow this). A full ring needs rain filling the whole arc with the sun reaching all of it, which seldom happens: rain falls in shafts and clouds shade parts. 0.8.7 adds azimuth gaps (a noise window, a little wider when rain covers more of the sky) so the bow is usually an arc or fragment. A rule, not a calculation.
+
+## Where bows sit, and why the first sample looked like a clear day (0.8.8)
+Jimmy: the sample looked like a cloudless day, and real bows differ: sometimes high, with the sun behind the viewer, sometimes the sun is in front.
+- A bow is a ring 42° around the point opposite the sun (the antisolar point). Its top is at 42° minus the sun's height: a 6° sun gives a tall arc topping at 36°; a 34° sun gives a low one topping at 8°; above 42° none shows from the ground. With the sun in front of you the bow is behind you; what you see then is rain lit from behind (the forward lobe, `05 sunlight on rain.md`).
+- A bow is seen against dark rain cloud with sun reaching it from a gap behind. The earlier sample had thin rain under bright heaps, so the bow vanished into blue sky.
+- 0.8.8: presets can now say `sun: 'el12'` (the evening moment the sun is 12° up). Four bow scenes: `rainbow` (14°), `rainbow-high` (6°, tall), `rainbow-low` (34°, short arc at the horizon), `shower-sunward` (camera toward the sun, no bow in view). They use a chosen cloud arrangement (`ov.shuffle: 7`, 40% low cover) that puts rain cloud in the bow's direction.
+Not done: a full ring from an aeroplane or hilltop; bows on the sea or in waterfall spray; the arrangement is picked by seed, not generated from the sun's direction.
