@@ -45,3 +45,6 @@ Five rows (mist, drizzle, light rain, steady rain, big-drop shower), 512 angle s
 
 ## Limits
 Scalar sun disc (no limb darkening), no polarisation, no cloud-edge contrast, drop shape assumed spherical (large drops flatten, which shifts and weakens the bow in drops over about 2 mm). The mist row is a single 0.08 mm size; real fog is smaller still, so the true fogbow is wider.
+
+## Whole rings are rare (0.8.7)
+Jimmy's observation: bows are seldom complete, doubles happen, and many seem to come from fine mist rather than rain. Both fit. Mist and spray (0.05–0.3 mm drops) do give a bow, pale and broad, and drops under 0.05 mm give a white fogbow; large drops give the bright narrow one (the model's five rows already follow this). A full ring needs rain filling the whole arc with the sun reaching all of it, which seldom happens: rain falls in shafts and clouds shade parts. 0.8.7 adds azimuth gaps (a noise window, a little wider when rain covers more of the sky) so the bow is usually an arc or fragment. A rule, not a calculation.
