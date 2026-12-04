@@ -262,6 +262,12 @@
       var lum = function (c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
       var scene = lum(amb) + 0.035 * lum(sun0) * (0.15 + up) + 0.0012;
       var fall = Math.exp(-(camAlt || 0) / 6);
+      // A shower cell grows and fades over minutes, and its drops with it (bigger drops when it is heaviest). Some bows are steady and dim instead.
+      var bowLife = { k: 1, row: 0 };
+      if (bow > 0) {
+        if (rnd(77) < 0.3) bowLife = { k: 0.4, row: -0.6 };
+        else { var per = 600 + 1200 * rnd(78), lf = Math.pow(0.5 + 0.5 * Math.sin(6.2832 * (simT / per + rnd(79))), 1.5); bowLife = { k: 0.15 + 0.85 * lf, row: 1.4 * (lf - 0.5) }; }
+      }
       return {
         sunEl: p.el, sunAz: p.az, sunDir: s, sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
@@ -269,7 +275,7 @@
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, bow: bow, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0], bowV: (bowRow + 0.5) / 5,
+        vary: vary, cmix: cmix, bow: bow * bowLife.k, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0], bowV: (clamp(bowRow + bowLife.row, 0, 4) + 0.5) / 5,
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint), skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, exposure: clamp(0.26 / scene, 0.35, 110), night: night, rain: rain, flashy: flashy

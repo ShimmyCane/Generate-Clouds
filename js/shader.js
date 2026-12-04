@@ -583,8 +583,7 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   S = S * fog + bg * (1.0 - fog);
   vec3 bowRGB = vec3(0.0);
   if (bowOn) {                                                       // light from the drops: the bow, the halo inside it, the dark band between the bows
-    float seg = smoothstep(0.30, 0.55, noise(vec3(atan(rd.z, rd.x) * 1.3, 7.0, 3.0)) + 0.2 * uPrecip.z);      // rain falls in shafts: a bow is usually an arc or a fragment, rarely a whole ring
-    bowRGB = rainbow(rd) * seg * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * 12.0)) * (1.0 - smoothstep(5.0, 12.0, tc));    // enough drops along the ray, not the veil's own opacity
+    bowRGB = rainbow(rd) * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * uBeta * 1.6)) * (1.0 - smoothstep(5.0, 12.0, tc));    // brightness follows the rain actually on the ray (its thickness: how many drops, of what size), so the bow thins and goes where the rain does
   }
   return vec4(S * a + bowRGB, 1.0 - a);
 }

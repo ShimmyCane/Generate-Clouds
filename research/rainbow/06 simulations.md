@@ -58,3 +58,10 @@ Not done: a full ring from an aeroplane or hilltop; bows on the sea or in waterf
 
 ## From a hill (0.8.9)
 `rainbow-hill`: camera 350 m up, below the cloud base, looking down a little. The ring continues below the horizon on the side where rain falls. It stays patchy there: the bow code asks for enough drops along the ray, and rain close to the camera is thin. Inside the cloud layer (900 m in this scene) the picture is only fog, which is also what a real hill in cloud looks like. Not done: the full circle with the plane's shadow at the middle (glory) from above the rain.
+
+## Gaps that follow the rain, and a bow that fades (0.9.1)
+Jimmy: the incompleteness should differ from time to time and move from side to side with the real rain density (if the cloud leaves the left side, that side's bow goes); brightness depends on drop size; it may fade in and out over minutes, or stay dim.
+- The fixed azimuth mask of 0.8.7 is gone. The bow's brightness on each ray is now `1 - exp(-1.6·τ)`, with τ the rain's optical thickness along that ray (how many drops, of the size mix in use). Rain cells drift with the wind and evolve in time, so the ring thins and breaks where the rain is not, and the gaps move.
+- Drop size sets the profile row (mist to big-drop shower, as before) and the overall vividness.
+- Life: a shower cell grows and fades. The bow's strength follows a slow wave of 10–30 minutes (period from the seed) with the drop-size row shifting up when it is heaviest. About 3 seeds in 10 give a steady dim bow instead (strength 0.4, smaller drops).
+A rule, not a cell-lifecycle model. The sample scenes now vary: `rainbow` rises and falls; `rainbow-high` is the steady dim kind.
