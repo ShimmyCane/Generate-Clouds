@@ -42,3 +42,6 @@ Owner: the page uses rules in place of physics; review, change, test, show, repe
 Jimmy said the sim does not need to be exact; a rule is fine. So: one check, one simple fix.
 - Measured the sky's single-scattering sum against a fine reference (within 5–8%, left) and its second-order fill against a Monte Carlo of the whole air. The fill was too strong near the horizon and the wrong colour.
 - Replaced the fixed tint and 0.28 with a per-colour table by sun height (0.8.5). Note: `research/air/01 second-order light.md`.
+
+## Round 8 (third cycle: sunlight on rain)
+Compared the rain veil's sunlit brightness with Mie phase sums. The old rule was too dim near the sun and far too bright side-on, and ignored cloud shadow. Replaced with a fitted forward lobe gated by the sun's reach (0.8.6). Note: `research/rain/05 sunlight on rain.md`.

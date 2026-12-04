@@ -572,12 +572,17 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float snowy = uPrecip.x > 1.5 ? (uPrecip.x > 2.5 ? 0.5 : 1.0) : 0.0;
   float a = 1.0 - exp(-od * uBeta);                                  // uBeta: extinction per km from the drop-size mix (research/rain)
   float mu = dot(rd, uSunDir);
-  vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.03 * (1.0 + 7.0 * hg(mu, 0.7));
+  // Sunlight on the drops: Mie sums for 0.5-2 mm drops (research/rain/05) put half the light in the first 3 degrees and then a lobe that falls
+  // from 16x the average at 5 degrees to 2.4x at 40 and almost nothing sideways (0.03x at 90). Snow keeps a broad lobe (grains scatter more evenly).
+  float thd = acos(clamp(mu, -1.0, 1.0)) * 180.0 / PI;
+  float lobeRain = 0.04 + 20.0 * exp(-pow(thd / 22.0, 1.4));
+  float lobe = mix(lobeRain, 1.0 + 3.0 * exp(-thd / 40.0), snowy);
+  float tc = tw / od; float reach = uSunDir.y > 0.0 ? sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc)) : 0.0;    // does sunlight reach the middle of the rain along this ray?
+  vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.04 * lobe * reach;
   vec3 fog = exp(-(tw / od) * uFogK);
   S = S * fog + bg * (1.0 - fog);
   vec3 bowRGB = vec3(0.0);
   if (bowOn) {                                                       // light from the drops: the bow, the halo inside it, the dark band between the bows
-    float tc = tw / od; float reach = sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc));     // does sunlight reach the middle of the rain along this ray?
     bowRGB = rainbow(rd) * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * 12.0)) * (1.0 - smoothstep(5.0, 12.0, tc));    // enough drops along the ray, not the veil's own opacity
   }
   return vec4(S * a + bowRGB, 1.0 - a);
