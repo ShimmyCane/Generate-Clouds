@@ -87,3 +87,6 @@
 - [ ] Moon and moonlight; cloud shadows on the ground; terrain.
 - [ ] Saved skies as recipes with links.
 - [ ] `index_summary.html` (`/summarize-code`).
+
+## Added in 0.9.0, to confirm on a real device
+- [ ] Atlas samples now sit at Wailea, Maui: the real terrain and map colours (sea, beach, lava, hills) load under the clouds; the pill and the reading name the place; sample bow scenes still show a bow (the cloud layout depends on the place).

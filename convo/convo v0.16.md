@@ -57,3 +57,6 @@ Slab Monte Carlo shows the page's multiple-scattering stand-in is backwards (nea
 
 ## Round 12 (a bow from a hilltop)
 Added `rainbow-hill` (0.8.9): the ring keeps curving below the horizon, patchy where rain is thin near the camera. Full circle and glory from an aeroplane are still not drawn.
+
+## Round 13 (atlas samples drawn at Wailea, Maui)
+Jimmy asked for the Atlas sample ground to be a tropical Hawaii map or satellite picture, Wailea. All atlas samples now move the place to Wailea (`GC.ATLAS_PLACE`, 20.689 N, 156.441 W) and load that place's real terrain and OpenStreetMap ground colours (0.9.0). Pressing Generate this sky afterwards reads the weather for Wailea, not the place that was open before. Not verified: the sandbox cannot reach the elevation or map tile services, so the real ground was not seen; the offline fallback is a flat dark ground. Cloud layouts are seeded by place, so the bow scenes were re-checked and the main one changed to a 10° sun (a fragment of bow, by design). Todo: confirm on a real device.

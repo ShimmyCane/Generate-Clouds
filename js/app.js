@@ -193,6 +193,8 @@
 
   // Start the 24 hours at the atlas sample's sun time, with the same made-up weather each hour.
   function usePreset(p) {
+    var ap = GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);
+    if (moved) { S.place = { name: ap.name, region: ap.region, lat: ap.lat, lon: ap.lon, city: !!ap.city }; R.place = S.place; S.data = null; GC.Map.setPlace(S.place); }
     var off = S.data ? S.data.offsetSec : W.guessOffset(S.place.lon);
     var day = (S.data ? S.data.localStr : W.msToLocal(Date.now() + off * 1000)).slice(0, 10);
     var dayStart = W.localToMs(day + 'T00:00') - off * 1000;
@@ -206,6 +208,7 @@
     setAltSlider(R.cam.alt);
     showData(W.sampleTimeline(p.wx, ms, off));
     restart(true);
+    if (moved) { S.onGround = false; S.groundJob = loadGround().then(function () { loadMapColours(S.place); }); }
     if (p.cam.orbit) { orbitOn(p.cam.orbit); if (+GC.settings.autoplay) setTurning(true); }
   }
   GC.usePreset = function (id) { var p = GC.PRESETS.filter(function (x) { return x.id === id; })[0]; if (p) usePreset(p); };
