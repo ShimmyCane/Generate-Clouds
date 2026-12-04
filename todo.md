@@ -90,3 +90,6 @@
 
 ## Added in 0.9.0, to confirm on a real device
 - [ ] Atlas samples now sit at Wailea, Maui: the real terrain and map colours (sea, beach, lava, hills) load under the clouds; the pill and the reading name the place; sample bow scenes still show a bow (the cloud layout depends on the place).
+
+## Added in 0.9.3, to confirm on a real device
+- [ ] Crepuscular rays: check the shaft pass cost (12 steps in motion, 24 when still) on an iPad, the jitter grain in bright haze, and the look of the four scenes (`crepuscular-low` is the good one; `anticrepuscular` and `rays-smoke` are faint by design). Sharper shafts may need narrower cloud gaps.

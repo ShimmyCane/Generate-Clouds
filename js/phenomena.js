@@ -12,13 +12,14 @@
        funcs: '...',   // functions: after the cloud and rain helpers, before precipVeil() and main()
        veil:  '...',   // inside precipVeil(), before it returns: add light to `extra` (vec3). Has rd, od, tw, tc, fog, reach, S, a
        sky:   '...',   // in main(), after the ground and air are drawn: may change `bg`. Has rd, ro, tG, tMax, mu, jit, bg
+       under: '...',   // in main(), after rain/snow/bolt are added to the light under the cloud base, before the clouds are marched: may add light to `ucol` (vec3, in front of the clouds) and dim `utr`. Has rd, ro, tG, tMax, mu, jit, bg
        post:  '...'    // in main(), after clouds are composed, before exposure: may change `col`. Has rd, ro, tG, mu, jit, col
      },
      prepare: function (ctx) { return state; },                                  // once per weather hour (model build): push reading lines to ctx.R, decide if/how strong
      frame: function (state, ctx, simT) { return { uBow: 0.5 }; },               // every frame: values for this effect's uniforms (names as in `uniforms`)
      presets: [ { id: 'rainbow', ... } ]                                         // Atlas scenes, appended to GC.PRESETS
    }
-   ctx (from skymodel.js): R (reading lines), wx, place, ov, sp (sun position), code, Rr, pKind, showers, storm, covLow, covMid, covHigh,
+   ctx (from skymodel.js): R (reading lines), wx, place, ov, sp (sun position), code, Rr, pKind, showers, storm, covLow, covMid, covHigh, hz (haze, times a clean sky), lowBase (km),
    rnd (repeatable dice for the seed), clamp, pct. A new effect that needs another value adds it to ctx in skymodel.js (one line). */
 (function () {
   'use strict';
@@ -40,7 +41,7 @@
   }
   P.assemble = function (src) {
     return src.replace('//@PH_DECL', decls).replace('//@PH_FUNCS', function () { return slot('funcs'); })
-      .replace('//@PH_VEIL', function () { return slot('veil'); }).replace('//@PH_SKY', function () { return slot('sky'); }).replace('//@PH_POST', function () { return slot('post'); });
+      .replace('//@PH_VEIL', function () { return slot('veil'); }).replace('//@PH_SKY', function () { return slot('sky'); }).replace('//@PH_UNDER', function () { return slot('under'); }).replace('//@PH_POST', function () { return slot('post'); });
   };
 
   // ---- renderer ----

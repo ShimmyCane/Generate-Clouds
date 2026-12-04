@@ -207,7 +207,7 @@
     if (wx.precip > 0.1 || storm) R.push({ icon: storm ? '⛈️' : '🌧️', head: storm ? 'Storm' : 'Rain', text: wx.precip.toFixed(1) + ' mm in the hour' + (storm ? ', thunderstorm reported. Lightning flickers while the time lapse plays. Rotation inside a storm, wall clouds and tornado funnels are not in the data and are not drawn.' : '.') });
     if (pKind) R.push({ icon: pKind === 2 ? '🌨️' : '🌧️', head: ['', 'Rain', 'Snow', 'Sleet'][pKind] + ' is drawn', text: 'Why this kind: ' + pWhy + '. It falls under ' + (pShare >= 1 ? 'the whole layer' : 'the thicker parts of the cloud') + ', slanted by the wind.' });
     // Each natural phenomenon (rainbow, ...) is its own file in js/phenomena/. They add reading lines now and uniforms every frame.
-    var phCtx = { R: R, wx: wx, place: place, ov: ov, sp: sp, code: code, Rr: Rr, pKind: pKind, showers: showers, storm: storm, covLow: covLow, covMid: covMid, covHigh: covHigh, rnd: rnd, clamp: clamp, pct: pct };
+    var phCtx = { R: R, wx: wx, place: place, ov: ov, sp: sp, code: code, Rr: Rr, pKind: pKind, showers: showers, storm: storm, covLow: covLow, covMid: covMid, covHigh: covHigh, hz: hz, lowBase: lowBase, rnd: rnd, clamp: clamp, pct: pct };
     var phState = GC.Phenomena.prepare(phCtx);
     if (cmix > 0) R.push({ icon: '🪶', head: 'High mix', text: 'Patches of small ripples (cirrocumulus) sit among the cirrus streaks.' });
     if (ov.feature) R.push({ icon: '🌪️', head: 'Made-up: ' + ({ tornado: 'tornado', waterspout: 'waterspout', microburst: 'microburst' })[ov.feature.kind], text: 'Placed by hand from the Weather maker. No weather feed reports these, so this one is drawn from how they are described, not from data.' });

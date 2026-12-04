@@ -23,3 +23,9 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Seeds hide coupling.** Anything seeded by place or day changes when the place changes; re-check all samples.
 - **Small process slips to avoid:** a shell redirect with spaces in a filename silently dropped a note (check `git status` before committing); a render timeout cut off the last frame (give batches longer timeouts); drive the page through its controls when taking timed shots; stop a long background job once the answer is clear.
 - **Keep test scripts out of the repo** (they live in the session scratchpad). The notes keep the method and the numbers, not the scripts.
+
+## Crepuscular rays (0.9.3)
+- **Worked:** the march under the cloud base with a sun-shadow lookup gave the bell in haze thickness and the sun-direction dependence for free; the phenomenon fits in one file plus one new hook point (`under`) and two ctx fields.
+- **Did not work as researched:** the gain (0.35) and fill (0.15) from the single-scattering reference gave only a glow; they had to be retuned by eye (3.0 and 0.08) and the sun fall-off made faster. The research's scattered-cumulus scene gives no shafts: gaps must be broad and the deck deep. The scene needed a stratocumulus layout, which the research had not said.
+- **Lesson:** the reference compares haze light with clear sky, but the picture is judged against cloud and glare; tune gains by looking. A render check of a scene with no visible effect is a result: the anticrepuscular and smoke scenes are weak examples and say so.
+- **Process:** a hide-the-panels selector that does not match leaves the HUD in the baseline images and makes a regression diff meaningless; retake the baseline with the same script. A single quote inside a GLSL string in a JS array broke the file.

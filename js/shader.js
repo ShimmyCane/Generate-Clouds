@@ -723,6 +723,7 @@ void main() {
   if (uFeat.z > 0.5) { vec4 f = feature(rd, tMax, bg, jit); ucol += utr * f.rgb; utr *= f.a; }
   if (uPrecip.x > 0.5 && uPrecip.y > 0.0) { vec4 pv = precipVeil(rd, tMax, bg, jit); ucol += utr * pv.rgb; utr *= pv.a; }
   if (uFlash > 0.05) ucol += bolt(rd, tMax);
+  //@PH_UNDER
 
   vec2 s0 = uL0a.z > 0.003 ? shellSpan(ro, rd, uL0a.x, uL0a.y, tMax) : vec2(1.0e9, -1.0e9);
   vec2 s1 = uL1a.z > 0.003 ? shellSpan(ro, rd, uL1a.x, uL1a.y, tMax) : vec2(1.0e9, -1.0e9);
