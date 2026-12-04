@@ -46,15 +46,16 @@
       uL0a: v4(), uL0b: v4(), uL0w: v4(), uL1a: v4(), uL1b: v4(), uL1w: v4(), uC: v4(), uCw: v4(),
       uSeed: v3(), uEvolve: { value: 0 }, uExposure: { value: 1 }, uNight: { value: 0 }, uRain: { value: 0 },
       uFlash: { value: 0 }, uFlashPos: { value: new THREE.Vector2() }, uGain: { value: 0.32 },
-      uSteps: { value: 44 }, uLSteps: { value: 4 }, uMS: { value: 0.28 }, uPix: { value: 0.002 }, uFar: { value: 260 }, uFineK: { value: 0.5 },
+      uSteps: { value: 44 }, uLSteps: { value: 4 }, uMS: v3(), uPix: { value: 0.002 }, uFar: { value: 260 }, uFineK: { value: 0.5 },
       uTerrain: { value: null }, uRegion: { value: null }, uCamXZ: { value: new THREE.Vector2() }, uSkyZen: v3(), uSkyHor: v3(), uBoltSeed: { value: 1 },
       uTerr: v4(), uCity: { value: new THREE.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new THREE.Vector2(0, 1) },
-      uCmix: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
+      uCmix: { value: 0 }, uBow: { value: 0 }, uGust: v4(), uBowV: { value: 0.5 }, uBeta: { value: 0 }, uBowTex: { value: null }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
       uStars: { value: null }, uStarsOn: { value: 0 }, uSat: { value: null }, uSatW: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
       uWindRefL: { value: new THREE.Vector2() }, uWindRefM: { value: new THREE.Vector2() }, uWindRefH: { value: new THREE.Vector2() }
     };
+    U.uBowTex.value = bowTexture();
     U.uStars.value = blank(); U.uSat.value = blank(); U.uOsm.value = blank(); U.uWindL.value = blank(); U.uWindM.value = blank(); U.uWindH.value = blank();
     mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: GC.VERT, fragmentShader: GC.FRAG, depthTest: false, depthWrite: false });
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
@@ -76,6 +77,13 @@
   };
   // The fine ground map around the place (about 11 km across), or null for none.
   R.cloudsOn = 1; R.fineSpan = 0; R.exag = 1; R.worldOn = 0; R.region2On = 0; R.place = { lat: 0, lon: 0 };
+  function bowTexture() {                                           // the simulated rainbow profiles (js/bowdata.js), RGB 8-bit made into RGBA
+    var B = GC.BOW; if (!B) return blank();
+    var raw = atob(B.b64), data = new Uint8Array(B.w * B.h * 4);
+    for (var i = 0; i < B.w * B.h; i++) { data[i * 4] = raw.charCodeAt(i * 3); data[i * 4 + 1] = raw.charCodeAt(i * 3 + 1); data[i * 4 + 2] = raw.charCodeAt(i * 3 + 2); data[i * 4 + 3] = 255; }
+    var t = new THREE.DataTexture(data, B.w, B.h, THREE.RGBAFormat);
+    t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
+  }
   function blank() { var t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; }
   var fineTex = null;
   R.setTerrainFine = function (Tn) {
@@ -236,7 +244,7 @@
     s3(U.uSunDir, F.sunDir); s3(U.uSun0, F.sun0); s3(U.uSun1, F.sun1); s3(U.uSunC, F.sunC); s3(U.uAmbTop, F.ambTop); s3(U.uAmbBot, F.ambBot);
     U.uHaze.value = F.haze; s3(U.uHazeTint, F.tint); s3(U.uFogK, F.fogK);
     s4(U.uL0a, F.L0a); s4(U.uL0b, F.L0b); s4(U.uL0w, F.L0w); U.uL0w.value.x -= R.cam.x; U.uL0w.value.y -= R.cam.z; s4(U.uL1a, F.L1a); s4(U.uL1b, F.L1b); s4(U.uL1w, F.L1w); U.uL1w.value.x -= R.cam.x; U.uL1w.value.y -= R.cam.z; s4(U.uC, F.C); s4(U.uCw, F.Cw); U.uCw.value.x -= R.cam.x; U.uCw.value.y -= R.cam.z;
-    s3(U.uSeed, F.seed); U.uEvolve.value = F.evolve; U.uExposure.value = F.exposure; U.uNight.value = F.night; U.uRain.value = F.rain; U.uMS.value = F.ms;
+    s3(U.uSeed, F.seed); U.uEvolve.value = F.evolve; U.uExposure.value = F.exposure; U.uNight.value = F.night; U.uRain.value = F.rain; s3(U.uMS, F.ms);
     U.uCamXZ.value.set(R.cam.x, R.cam.z); s3(U.uSkyZen, F.skyZen); s3(U.uSkyHor, F.skyHor);
     U.uTerr.value.set(R.terrSpan, R.terrMax, F.terr[0], F.terr[1]); U.uCity.value.set(R.city, 0);
     U.uFine.value.set(R.fineSpan, R.exag, 0, 0); U.uSea2.value.set(F.sea[3] || 0, F.sea[4] || 0, 0, 0);
@@ -251,7 +259,7 @@
     U.uReg.value.set(F.regionMix * R.regionOn, 250, 1, 0);
     if (F.regionMix * R.regionOn > 0) { U.uL0a.value.z = Math.max(U.uL0a.value.z, 0.004); U.uL1a.value.z = Math.max(U.uL1a.value.z, F.L1a[2] > 0 || F.midOn ? 0.004 : 0); U.uC.value.y = Math.max(U.uC.value.y, 0.004); }
     if (R.cloudsOn === 0) { U.uL0a.value.z = 0; U.uL1a.value.z = 0; U.uC.value.y = 0; U.uReg.value.x = 0; U.uReg2.value.x = 0; }      // clouds hidden by the setting (last, so nothing turns them back on)
-    U.uVar.value.set(F.vary[0], F.vary[1]); U.uCmix.value = F.cmix; s4(U.uRow, F.rows || [1, 0, 1, 0]);
+    U.uVar.value.set(F.vary[0], F.vary[1]); U.uCmix.value = F.cmix; U.uBow.value = F.bow || 0; U.uBowV.value = F.bowV == null ? 0.5 : F.bowV; U.uBeta.value = F.beta || 0; s4(U.uGust, F.gust || [0, 0, 5, 0]); s4(U.uRow, F.rows || [1, 0, 1, 0]);
     U.uPrecip.value.set(F.precip[0], F.precip[1], F.precip[2], F.precip[3]);
     var ft = R.feature;
     if (ft) { U.uFeat.value.set(ft.x - R.cam.x, ft.z - R.cam.z, ft.kind === 'microburst' ? 2 : 1, ft.strength || 1); U.uFeatB.value.set(F.L0a[0], ft.seed || 1, ft.ground || 0, ft.sea ? 1 : 0); }

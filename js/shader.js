@@ -38,7 +38,7 @@ uniform vec3 uSeed; uniform float uEvolve;
 uniform float uExposure; uniform float uNight; uniform float uRain;
 uniform float uFlash; uniform vec2 uFlashPos; uniform float uGain; uniform float uBoltSeed;
 uniform float uPix; uniform float uFar; uniform float uFineK;    // size of one pixel (radians); how far clouds are drawn (km)
-uniform int uSteps; uniform int uLSteps; uniform float uMS;
+uniform int uSteps; uniform int uLSteps; uniform vec3 uMS;
 uniform vec4 uTerr;              // half-width of the terrain map km, highest point km, snow line km, dryness 0..1
 uniform vec2 uCity;              // how built-up the place is 0..1, (unused)
 uniform int uTSteps; uniform float uTGrow;                       // terrain: steps, growth of the step with distance
@@ -47,6 +47,9 @@ uniform vec4 uReg;               // weight of the regional data, half-width km, 
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
 uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
+uniform vec4 uGust;             // wind gustiness (sd / mean), direction swing (radians), rain fall speed (m/s), unused
+uniform float uBow; uniform float uBowV; uniform float uBeta; uniform sampler2D uBowTex;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
+             // how vivid a bow would be: big drops 1, steady rain 0.7, drizzle 0.3
 uniform vec4 uPrecip;            // 0 none 1 rain 2 snow 3 sleet, strength 0..1, share of sky raining, slant
 uniform vec4 uFeat;              // x, z km from the camera, 0 none 1 funnel 2 microburst, strength
 uniform vec4 uFeatB;             // cloud base km, seed, ground km, over water 0/1
@@ -138,7 +141,7 @@ vec3 sky(vec3 ro, vec3 rd, out vec3 trans, float tHit) {
   }
   trans = exp(-airExt(od));
   // second-order light: a soft blue fill that keeps the zenith blue at twilight
-  return uSunI * (sumR * BR * pR + sumM * BM * uHaze * pM * uHazeTint + sumS * BR * vec3(0.55, 0.8, 1.0) * uMS / (4.0 * PI));
+  return uSunI * (sumR * BR * pR + sumM * BM * uHaze * pM * uHazeTint + sumS * BR * uMS / (4.0 * PI));
 }
 
 float satCover(vec2 xz);                       // defined with the world lookups below
@@ -503,6 +506,14 @@ vec3 seaColor(vec3 pl, vec3 rd, float t) {
 }
 
 // ---------- weather under the clouds ----------
+// Gusty wind (research/rain/04): fluctuation of the wind, about 1 standard deviation, at a place xz (km) and time t (s).
+// Gusts are carried along by the mean wind (frozen turbulence), last about 10 to 40 s, with slower surges and lulls over minutes.
+float gustF(vec2 xz, float t, float k) {
+  vec2 wd = vec2(cos(uSea.z), sin(uSea.z));
+  vec2 p = xz - wd * (uSea.w * 0.001 * t);
+  float f = 0.7 * noise(vec3(p / 0.15 + k * 17.0, t * 0.005 + 3.0 * k)) + 0.3 * noise(vec3(p / 0.6 + 5.0 + k * 3.0, t * 0.0025 + 9.0));
+  return (f - 0.5) * 7.6;
+}
 float rainCell(vec2 xz) {                                         // 0..1: is precipitation falling on this spot?
   if (uPrecip.z >= 0.99) return 1.0;
   vec2 q = (xz - uL0w.xy) / uL0b.x + uSeed.xz;
@@ -512,6 +523,23 @@ float rainCell(vec2 xz) {                                         // 0..1: is pr
   if (uFeat.z > 1.5) { vec2 fd = xz - uFeat.xy; c = max(c, smoothstep(9.0, 2.0, dot(fd, fd))); }
   return c;
 }
+// How much sunlight reaches a point in the air (0..1): through the low cloud drawn there (6 steps toward the sun), then the mid and high covers.
+float sunReach(vec3 pl) {
+  float r = 1.0;
+  if (uL0a.z > 0.003) {
+    float sy = max(uSunDir.y, 0.05); float k0 = max((uL0a.x - pl.y) / sy, 0.0); float ds = (uL0a.y - uL0a.x) / sy / 6.0; float od = 0.0; gLay = 0.0;
+    for (int i = 0; i < 6; i++) { vec3 q = pl + uSunDir * (k0 + (float(i) + 0.5) * ds); od += cloudD(toPlanet(q.xz, q.y), uL0a, uL0b, uL0w, 1) * ds; }
+    r *= exp(-od * uL0a.w * 0.5);
+  }
+  return r * (1.0 - 0.75 * uL1a.z) * (1.0 - 0.25 * uC.y);
+}
+// A rainbow: sunlight bent and reflected inside raindrops. The primary bow is a ring 40.5 to 42.4 degrees around the point opposite the sun
+// (red outside), the fainter secondary bow 50.3 to 53.7 degrees (red inside). It shows only where rain hangs along the ray.
+vec3 rainbow(vec3 rd) {                                   // simulated light from drops, by angle from the point opposite the sun (js/bowdata.js)
+  float th = acos(clamp(dot(rd, -uSunDir), -1.0, 1.0)) * 180.0 / PI;
+  vec3 c = texture2D(uBowTex, vec2(clamp((th - 28.0) / 30.0, 0.0, 1.0), uBowV)).rgb;
+  return c * c;
+}
 vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float base = uL0a.x + 0.12; float t0 = 0.0; float t1 = tMax;
   if (uAlt < base) { if (rd.y > 0.0) t1 = min(t1, (base - uAlt) / rd.y); }
@@ -519,12 +547,20 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   t1 = min(t1, t0 + 70.0);
   if (t1 <= t0) return vec4(0.0, 0.0, 0.0, 1.0);
   float dt = (t1 - t0) / 12.0; float od = 0.0; float tw = 0.0;
+  bool bowOn = uBow > 0.0 && uPrecip.x > 0.5 && uPrecip.x < 1.5 && uSunDir.y > 0.0 && uSunDir.y < 0.7;       // rain only, sun above the horizon
   vec2 wdir = vec2(cos(uSea.z), sin(uSea.z));
   for (int i = 0; i < 12; i++) {
     float t = t0 + (float(i) + jit) * dt;
     vec3 pl = vec3(rd.x * t, uAlt + rd.y * t, rd.z * t);
     float h = hsOf(pl);
-    vec2 s = pl.xz - wdir * uPrecip.w * max(base - h, 0.0);       // the drop left the cloud upwind of here
+    // The drop left the cloud upwind of here, by the wind it fell through. A long fall averages many gusts (the curtain sways a little);
+    // the last metres feel each gust (streaks near the ground flick).
+    vec2 gp = pl.xz + uCamXZ; float tau = max(base - h, 0.0) * 1000.0 / max(uGust.z, 0.5); float Ti = 150.0 / max(uSea.w, 1.0);
+    float gA = (gustF(gp, uSea.y, 0.0) + gustF(gp, uSea.y - 0.5 * tau, 0.0) + gustF(gp, uSea.y - tau, 0.0)) / 3.0;
+    gA *= mix(1.0, min(1.5, sqrt(min(1.0, 2.0 * Ti / max(tau, 1.0))) / 0.58), smoothstep(Ti, 3.0 * Ti, tau));
+    float sw = uGust.y * gustF(gp, uSea.y - 0.5 * tau, 1.0);
+    vec2 wdg = vec2(cos(uSea.z + sw), sin(uSea.z + sw));
+    vec2 s = pl.xz - wdg * (uPrecip.w * clamp(1.0 + uGust.x * gA, 0.05, 3.0)) * max(base - h, 0.0);
     float c = rainCell(s);
     if (c > 0.0) {
       float streak = (0.35 + 1.3 * noise(vec3(s * 2.3, 3.0))) * (0.6 + 0.8 * noise(vec3(s * 8.0, 5.0)));
@@ -534,12 +570,22 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   }
   if (od <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   float snowy = uPrecip.x > 1.5 ? (uPrecip.x > 2.5 ? 0.5 : 1.0) : 0.0;
-  float a = 1.0 - exp(-od * uPrecip.y * mix(0.42, 0.85, snowy));
+  float a = 1.0 - exp(-od * uBeta);                                  // uBeta: extinction per km from the drop-size mix (research/rain)
   float mu = dot(rd, uSunDir);
-  vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.03 * (1.0 + 7.0 * hg(mu, 0.7));
+  // Sunlight on the drops: Mie sums for 0.5-2 mm drops (research/rain/05) put half the light in the first 3 degrees and then a lobe that falls
+  // from 16x the average at 5 degrees to 2.4x at 40 and almost nothing sideways (0.03x at 90). Snow keeps a broad lobe (grains scatter more evenly).
+  float thd = acos(clamp(mu, -1.0, 1.0)) * 180.0 / PI;
+  float lobeRain = 0.04 + 20.0 * exp(-pow(thd / 22.0, 1.4));
+  float lobe = mix(lobeRain, 1.0 + 3.0 * exp(-thd / 40.0), snowy);
+  float tc = tw / od; float reach = uSunDir.y > 0.0 ? sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc)) : 0.0;    // does sunlight reach the middle of the rain along this ray?
+  vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.04 * lobe * reach;
   vec3 fog = exp(-(tw / od) * uFogK);
   S = S * fog + bg * (1.0 - fog);
-  return vec4(S * a, 1.0 - a);
+  vec3 bowRGB = vec3(0.0);
+  if (bowOn) {                                                       // light from the drops: the bow, the halo inside it, the dark band between the bows
+    bowRGB = rainbow(rd) * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * uBeta * 1.6)) * (1.0 - smoothstep(5.0, 12.0, tc));    // brightness follows the rain actually on the ray (its thickness: how many drops, of what size), so the bow thins and goes where the rain does
+  }
+  return vec4(S * a + bowRGB, 1.0 - a);
 }
 // A funnel (tornado over land, waterspout over water) or a microburst, as a small volume under the cloud base.
 vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
@@ -605,17 +651,18 @@ vec3 bolt(vec3 rd, float tMax) {
 }
 // Drops and flakes close to the lens.
 float nearDrops(vec2 sp) {
+  float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5);       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
   for (int L = 0; L < 2; L++) {
     float fl = float(L);
     if (snowy < 0.5 || (uPrecip.x > 2.5 && L == 0)) {
       float sc = 34.0 + 36.0 * fl;
-      vec2 g = vec2(sp.x * sc + sp.y * sc * uPrecip.w * 0.5, sp.y * sc * 0.07 + uSea.y * (5.0 + 3.0 * fl));
+      vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y * sc * 0.07 + uSea.y * (5.0 + 3.0 * fl));
       vec2 id = floor(g); vec2 f = fract(g);
       a += step(0.80 - 0.4 * uPrecip.y, hash12(id + fl * 17.0)) * smoothstep(0.09, 0.0, abs(f.x - 0.5)) * smoothstep(0.0, 0.3, f.y) * smoothstep(1.0, 0.5, f.y) * 0.5;
     } else {
       float sc = 16.0 + 18.0 * fl;
-      vec2 g = vec2(sp.x * sc + sin(uSea.y * 0.7 + sp.y * 6.0 + fl) * 0.35, sp.y * sc + uSea.y * (1.1 + 0.8 * fl));
+      vec2 g = vec2(sp.x * sc + sin(uSea.y * 0.7 + sp.y * 6.0 + fl) * 0.35 + sp.y * sc * gw * 0.5, sp.y * sc + uSea.y * (1.1 + 0.8 * fl));
       vec2 id = floor(g); vec2 f = fract(g); float hh = hash12(id + fl * 31.0);
       a += step(0.72 - 0.4 * uPrecip.y, hh) * smoothstep(0.13, 0.03, length(f - 0.5 - (vec2(hh, fract(hh * 7.3)) - 0.5) * 0.5)) * 0.8;
     }

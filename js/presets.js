@@ -55,6 +55,21 @@
     { id: 'sc-heaps', icon: '🏔️', name: 'Lumpy deck from above', level: 'Low, seen from 3 km', sun: 'golden', cam: { alt: 3.4, pitch: -6, toward: 'sun' },
       text: 'A packed deck of low cloud with rounded heaps pushing up out of it, grey in the hollows. Above it a smooth grey layer with a flat, sharp lower edge and a strip of blue between.',
       wx: wx({ low: 0.92, mid: 0.9, code: 3, td: 14, rh: 70, cape: 300, wind: { s: 6, d: 290 }, w850: { s: 7, d: 290 }, w500: { s: 12, d: 295 } }) },
+    { id: 'rainbow', icon: '🌈', name: 'Showers and a rainbow', level: 'Low, growing tall', sun: 'el10', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 26, toward: 'away' },
+      text: 'Shower clouds after a front: dark towering heaps with ragged tops and rain curtains, and the sun behind you shining through a gap. Raindrops bend the light into a ring 42° around the point opposite the sun, red on the outside; a fainter second ring sits at 51° with the colours reversed. The dark rain cloud behind is what makes it show.',
+      wx: wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
+    { id: 'rainbow-high', icon: '🌈', name: 'A tall rainbow, low sun', level: 'Low, growing tall', sun: 'el6', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 30, toward: 'away' },
+      text: 'Sun only 6° up, so the ring rises almost to its full height: its top stands 36° above the horizon opposite the sun, and nearly a half circle shows. This is why the best bows come in the early morning or the last hour of daylight.',
+      wx: wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
+    { id: 'rainbow-low', icon: '🌈', name: 'A low rainbow, high sun', level: 'Low, growing tall', sun: 'el34', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 6, toward: 'away' },
+      text: 'Sun 34° up: the top of the ring is only 8° above the horizon, a short, low arc that is easy to miss. Above 42° the bow is entirely below the horizon (you can only see it from a hill or an aeroplane).',
+      wx: wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
+    { id: 'rainbow-hill', icon: '⛰️', name: 'A rainbow from a hilltop', level: 'Low, growing tall', sun: 'el10', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.35, pitch: -4, toward: 'away' },
+      text: 'From a hill the ground no longer cuts the ring at the horizon: the bow keeps curving down below it, over the land where the rain falls. (From an aeroplane the whole circle closes around the plane\'s shadow; that is not drawn yet.)',
+      wx: wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
+    { id: 'shower-sunward', icon: '🌦️', name: 'Shower lit from behind', level: 'Low, growing tall', sun: 'el12', ov: { precipShare: 0.8 }, cam: { alt: 0.002, pitch: 8, toward: 'sun' },
+      text: 'Looking toward the sun, the bow is behind you and out of sight. Rain lit from behind glows: drops send most of their light forward, so the shafts near the sun are bright against the dark cloud.',
+      wx: wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
     { id: 'altostratus', icon: '🌥️', name: 'Altostratus', level: 'Mid', sun: 'day', cam: { alt: 0.002, pitch: 25 },
       text: 'A grey-blue veil. The sun shows through as if behind frosted glass, with no shadows on the ground.',
       wx: wx({ mid: 0.95, code: 3, rh: 82, td: 16.5 }) },
@@ -102,6 +117,9 @@
     ['Manaus', 'Brazil', -3.12, -60.02], ['Rio de Janeiro', 'Brazil', -22.91, -43.17], ['São Paulo', 'Brazil', -23.55, -46.63], ['Buenos Aires', 'Argentina', -34.60, -58.38],
     ['Santiago', 'Chile', -33.45, -70.67], ['Ushuaia', 'Argentina', -54.80, -68.30], ['La Paz', 'Bolivia', -16.49, -68.12], ['Ulaanbaatar', 'Mongolia', 47.89, 106.91]
   ].map(function (c) { return { name: c[0], region: c[1], lat: c[2], lon: c[3] }; });
+
+  // Where every atlas sample is drawn: a tropical coast, so the ground under the clouds is real terrain and map colours (sea, beach, lava, green hills).
+  GC.ATLAS_PLACE = { name: 'Wailea', region: 'Maui, Hawaii, United States', lat: 20.689, lon: -156.441, city: false };
 
   GC.PLACES = [
     { name: 'Tokyo', region: 'Japan', lat: 35.6762, lon: 139.6503 },

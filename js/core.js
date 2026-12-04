@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
-  GC.VERSION = '0.8.0';
+  GC.VERSION = '0.9.1';
 
   var KEY = 'gc.settings';
   GC.DEFAULTS = { quality: 'med', span: 60, play: 60, figures: 0, autoplay: 1, compass: 1, turn: 60, sound: 1, bar: 1, relief: 1, clouds: 1, showErrors: false };

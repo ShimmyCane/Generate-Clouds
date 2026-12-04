@@ -167,7 +167,17 @@
       else { pKind = 1; pWhy = 'the air at the ground is ' + wx.t.toFixed(0) + '°C'; }
     }
     var pStrength = ov.precipI != null ? ov.precipI : clamp(0.3 + wx.precip / 6, 0.3, 1);
-    var pShare = (lowKey === 'nimbostratus' || lowKey === 'stratus') ? 1 : (lowKey === 'cumulonimbus' || lowKey === 'congestus') ? 0.45 : 0.6;
+    var pShare = ov.precipShare != null ? ov.precipShare : (lowKey === 'nimbostratus' || lowKey === 'stratus') ? 1 : (lowKey === 'cumulonimbus' || lowKey === 'congestus') ? 0.45 : 0.6;
+    // Rain and snow from simulated drop-size mixes (research/rain): rate -> how much light is lost per km, how fast it falls, so how far the wind slants it.
+    var Rr = ov.precipI != null ? 0.1 * Math.pow(300, ov.precipI) : Math.max(wx.precip, 0.1);            // water-equivalent mm per hour (the hand-set slider runs 0.1 to 30)
+    var betaRain = clamp(0.364 * Math.pow(Rr, 0.63), 0.05, 6), betaSnow = clamp(3.33 * Math.pow(Rr, 0.56), 0.3, 9);          // extinction, per km
+    var pBeta = pKind === 2 ? betaSnow : pKind === 3 ? 0.5 * (betaRain + betaSnow) : betaRain;
+    var vFall = pKind === 2 ? (wx.t > -1 ? 1.6 : 1.0) : pKind === 3 ? 3.5 : 3.88 * Math.pow(Rr, 0.12) * ((showers || storm) ? 1.15 : 1);   // m/s: wet or dry snow; mass-weighted rain drop
+    var fallWind = 0.5 * (wx.wind.s + (wx.w850 ? wx.w850.s : wx.wind.s * 1.5));                          // the wind the drops fall through: ground and about 1.5 km
+    var pSlope = clamp(fallWind / vFall, 0, 4);
+    // Gustiness from the reported gust: the strongest 3 s gust of an hour is about 3 standard deviations above the mean (research/rain/04).
+    var gustI = clamp(((wx.gust != null && wx.gust > wx.wind.s ? wx.gust : wx.wind.s * 1.5) - wx.wind.s) / 3 / Math.max(wx.wind.s, 1), 0.06, 0.4);
+    var gustSwing = 0.8 * gustI;                                                           // km sideways per km fallen
     if (pKind && covLow < 0.05) { covLow = 0.5; }                 // something has to carry the rain
     var snowLine = pKind === 2 ? -1 : (wx.frz != null ? wx.frz : Math.max(wx.t, 0) / 6.5) + 0.2;
     var arid = clamp((52 - wx.rh) / 40, 0, 1);
@@ -192,10 +202,29 @@
     if (midOn) R.push({ icon: '🌥️', head: 'Mid: ' + midT.name + (midForm ? ' ' + midForm : ''), text: pct(covMid) + ' at ' + km(midBase) + '. ' + (midKey === 'altostratus' ? 'Over 70% with humid air or thickening high cloud reads as one sheet.' : (midForm ? 'Form: ' + midFormWhy + '. ' : '') + 'Clumps, not a sheet: dry air keeps it altocumulus.') });
     else if (covMid > 0.02) R.push({ icon: '🌥️', head: 'Mid', text: pct(covMid) + ' in the data, already inside the deep ' + lowT.name.toLowerCase() + '.' });
     if (covHigh > 0.02) R.push({ icon: '🪶', head: 'High: ' + highT.name, text: pct(covHigh) + ' at ' + km(highH) + ', ice crystals. Wind up there ' + Math.round(w300.s) + ' m/s.' });
-    R.push({ icon: '💨', head: 'Wind', text: 'Low clouds drift toward ' + toward(wLow) + ' at ' + wLow.s.toFixed(0) + ' m/s' + (wx.w850 ? ' (measured near 1.5 km)' : ' (estimated from the ground wind)') + '. In 15 minutes they move ' + (wLow.s * 0.9).toFixed(1) + ' km; the high layer moves ' + (w300.s * 0.9).toFixed(0) + ' km.' });
+    R.push({ icon: '💨', head: 'Wind', text: 'Low clouds drift toward ' + toward(wLow) + ' at ' + wLow.s.toFixed(0) + ' m/s' + (wx.w850 ? ' (measured near 1.5 km)' : ' (estimated from the ground wind)') + '. In 15 minutes they move ' + (wLow.s * 0.9).toFixed(1) + ' km; the high layer moves ' + (w300.s * 0.9).toFixed(0) + ' km. At the ground the wind averages ' + wx.wind.s.toFixed(0) + ' m/s' + (wx.gust != null ? ' with gusts to ' + wx.gust.toFixed(0) + ' m/s' : '') + '; in the drawn sky it surges and lulls by about ±' + Math.round(gustI * 100) + '% over seconds and swings about ±' + Math.round(gustSwing * 57.3) + '°, which sways falling rain.' });
     R.push({ icon: '🌫️', head: 'Haze', text: hzWhy + (wx.pm25 != null && wx.aod != null ? ', PM2.5 ' + Math.round(wx.pm25) + ' µg/m³' : '') + '. Haze is ' + hz.toFixed(1) + '× a clean sky' + (dirty > 0.3 ? ', tinted brown by pollution.' : dusty > 0.3 ? ', tinted by dust.' : '.') });
     if (wx.precip > 0.1 || storm) R.push({ icon: storm ? '⛈️' : '🌧️', head: storm ? 'Storm' : 'Rain', text: wx.precip.toFixed(1) + ' mm in the hour' + (storm ? ', thunderstorm reported. Lightning flickers while the time lapse plays. Rotation inside a storm, wall clouds and tornado funnels are not in the data and are not drawn.' : '.') });
     if (pKind) R.push({ icon: pKind === 2 ? '🌨️' : '🌧️', head: ['', 'Rain', 'Snow', 'Sleet'][pKind] + ' is drawn', text: 'Why this kind: ' + pWhy + '. It falls under ' + (pShare >= 1 ? 'the whole layer' : 'the thicker parts of the cloud') + ', slanted by the wind.' });
+    // A rainbow needs several things at once (research/rainbow). The data covers some; the gap toward the sun is made by the drawn clouds.
+    var bow = 0, bowRow = 3;
+    if (pKind === 1 || pKind === 3) {
+      // which drop-size mix: 0 mist, 1 drizzle, 2 light rain, 3 steady rain, 4 big-drop shower (research/rainbow/06)
+      bowRow = (code >= 80 && code <= 99) ? 3.5 + 0.5 * clamp(Rr / 6, 0, 1) : (code >= 51 && code <= 57) ? 1 : (code >= 61 && code <= 67) ? 2 + clamp(Rr / 6, 0, 1) : ov.precip === 'rain' ? 3 : 2 + clamp(Rr / 4, 0, 1);
+      var vivid = [0.25, 0.5, 0.7, 0.85, 1.0], rf = Math.floor(bowRow), rg = bowRow - rf;
+      bow = vivid[rf] + (vivid[Math.min(rf + 1, 4)] - vivid[rf]) * rg;
+    }
+    if (pKind === 3) bow *= 0.5;
+    if (pKind === 1 || sp.el > 0 && sp.el < 42 && (showers || storm)) {
+      var okSun = sp.el > 0 && sp.el < 42, okRain = pKind === 1, okBroken = covLow >= 0.15 && covLow <= 0.85 && covMid < 0.7 && covHigh < 0.85, okDrops = bow >= 0.7;
+      var mk = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
+      R.push({ icon: '🌈', head: 'Rainbow: ' + (okSun && okRain && okBroken && okDrops ? 'the data allows one' : 'not likely'),
+        text: [mk(okRain, 'rain is falling', 'no rain is falling'),
+          mk(okSun, 'the sun is ' + Math.round(sp.el) + '° up, so a bow can rise ' + Math.round(42 - sp.el) + '° above the horizon opposite it (toward ' + GC.compass(sp.az + 180) + ')', 'the sun is ' + (sp.el <= 0 ? 'below the horizon' : Math.round(sp.el) + '° up, too high: the bow would be under the horizon (it needs under 42°)')),
+          mk(okBroken, 'cloud is broken enough for the sun to get through somewhere (' + pct(covLow) + ' low, ' + pct(covMid) + ' mid, ' + pct(covHigh) + ' high)', 'cloud is too thick or too thin: ' + pct(covLow) + ' low, ' + pct(covMid) + ' mid, ' + pct(covHigh) + ' high'),
+          mk(okDrops, 'the weather type means large drops, which give a bright narrow bow', 'small or mixed drops give a pale, wide bow'),
+          '❔ whether there is a gap toward the sun over the rain: the data cannot say. The page draws the bow only where its own clouds let sunlight reach the rain, so Shuffle can show or hide it.'].join(' ') });
+    }
     if (cmix > 0) R.push({ icon: '🪶', head: 'High mix', text: 'Patches of small ripples (cirrocumulus) sit among the cirrus streaks.' });
     if (ov.feature) R.push({ icon: '🌪️', head: 'Made-up: ' + ({ tornado: 'tornado', waterspout: 'waterspout', microburst: 'microburst' })[ov.feature.kind], text: 'Placed by hand from the Weather maker. No weather feed reports these, so this one is drawn from how they are described, not from data.' });
     function f1(x) { return x == null ? '?' : x.toFixed(1); }
@@ -233,6 +262,12 @@
       var lum = function (c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
       var scene = lum(amb) + 0.035 * lum(sun0) * (0.15 + up) + 0.0012;
       var fall = Math.exp(-(camAlt || 0) / 6);
+      // A shower cell grows and fades over minutes, and its drops with it (bigger drops when it is heaviest). Some bows are steady and dim instead.
+      var bowLife = { k: 1, row: 0 };
+      if (bow > 0) {
+        if (rnd(77) < 0.3) bowLife = { k: 0.4, row: -0.6 };
+        else { var per = 600 + 1200 * rnd(78), lf = Math.pow(0.5 + 0.5 * Math.sin(6.2832 * (simT / per + rnd(79))), 1.5); bowLife = { k: 0.15 + 0.85 * lf, row: 1.4 * (lf - 0.5) }; }
+      }
       return {
         sunEl: p.el, sunAz: p.az, sunDir: s, sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
@@ -240,7 +275,7 @@
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, precip: [pKind, pKind ? pStrength : 0, pShare, clamp(wx.wind.s / 12, 0, 1.2)],
+        vary: vary, cmix: cmix, bow: bow * bowLife.k, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0], bowV: (clamp(bowRow + bowLife.row, 0, 4) + 0.5) / 5,
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint), skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, exposure: clamp(0.26 / scene, 0.35, 110), night: night, rain: rain, flashy: flashy

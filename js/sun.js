@@ -32,6 +32,7 @@
   Sun.find = function (kind, dayStartMs, lat, lon) {
     var step = 5 * 60000, best = null, bestEl = -99, prev = Sun.pos(dayStartMs, lat, lon).el;
     var target = { sunrise: 1, golden: 6, sunset: 0.5, dusk: -4 }[kind];
+    if (target === undefined && /^el-?\d+$/.test(kind)) target = +kind.slice(2);      // 'el12': the evening moment the sun is 12 degrees up
     for (var t = dayStartMs + step; t <= dayStartMs + 86400000; t += step) {
       var el = Sun.pos(t, lat, lon).el;
       if (kind === 'noon') { if (el > bestEl) { bestEl = el; best = t; } }
@@ -74,8 +75,17 @@
     }
     return od;
   }
-  // Strength of the second-order (already scattered once) light, from the sun's height.
-  Atmo.ms = function (s) { var el = deg(Math.asin(GC.clamp(s[1], -1, 1))), x = GC.clamp((el + 16) / 19, 0, 1); return 0.28 * Math.pow(x, 7); };
+  // Strength of the second-order (already scattered once) light per colour, from the sun's height.
+  // A table fitted to a Monte Carlo of the full air (research/air/01): blue-heavy by day, grey near the horizon, gone by -6 degrees.
+  var MST = [[-6, 0, 0, 0], [-3, 0.02, 0.006, 0.007], [0, 0.06, 0.05, 0.04], [3, 0.097, 0.09, 0.095], [8, 0.133, 0.14, 0.17], [15, 0.18, 0.196, 0.25], [25, 0.2, 0.233, 0.315], [40, 0.205, 0.24, 0.35], [60, 0.18, 0.23, 0.35]];
+  Atmo.ms = function (s) {
+    var el = deg(Math.asin(GC.clamp(s[1], -1, 1))), i = 0;
+    if (el <= MST[0][0]) return [0, 0, 0];
+    if (el >= MST[MST.length - 1][0]) return MST[MST.length - 1].slice(1);
+    while (el > MST[i + 1][0]) i++;
+    var a = MST[i], b = MST[i + 1], f = (el - a[0]) / (b[0] - a[0]);
+    return [1, 2, 3].map(function (k) { return a[k] + (b[k] - a[k]) * f; });
+  };
   // Colour of direct sunlight at a height (km), relative to the sun above the air.
   Atmo.sunAt = function (altKm, s, haze) {
     var p = [0, RE + altKm, 0], T = trans(sunOD(p, s, 24), haze), sh = shadow(p, s);
@@ -89,7 +99,7 @@
     if (t1 <= t0) return [0, 0, 0];
     var mu = dot(rd, s), pR = 3 / (16 * Math.PI) * (1 + mu * mu), g = 0.76;
     var pM = 3 / (8 * Math.PI) * ((1 - g * g) * (1 + mu * mu)) / ((2 + g * g) * Math.pow(1 + g * g - 2 * g * mu, 1.5));
-    var od = [0, 0, 0], sR = [0, 0, 0], sM = [0, 0, 0], sS = [0, 0, 0], prev = 0, N = 16, ms = Atmo.ms(s), MSC = [0.55, 0.8, 1.0];
+    var od = [0, 0, 0], sR = [0, 0, 0], sM = [0, 0, 0], sS = [0, 0, 0], prev = 0, N = 16, ms = Atmo.ms(s);
     for (var i = 0; i < N; i++) {
       var f = (i + 1) / N, tn = f * f * (t1 - t0), dt = tn - prev, tm = t0 + prev + dt * 0.5; prev = tn;
       var p = [ro[0] + rd[0] * tm, ro[1] + rd[1] * tm, ro[2] + rd[2] * tm];
@@ -99,7 +109,7 @@
       for (var k = 0; k < 3; k++) { sR[k] += T[k] * d[0] * dt * sh; sM[k] += T[k] * d[1] * dt * sh; sS[k] += Tv[k] * d[0] * dt; }
       od[0] += d[0] * dt; od[1] += d[1] * dt; od[2] += d[2] * dt;
     }
-    return [0, 1, 2].map(function (k) { return Atmo.SUN_I * (sR[k] * BR[k] * pR + sM[k] * BM * haze * pM * tint[k] + sS[k] * BR[k] * MSC[k] * ms / (4 * Math.PI)); });
+    return [0, 1, 2].map(function (k) { return Atmo.SUN_I * (sR[k] * BR[k] * pR + sM[k] * BM * haze * pM * tint[k] + sS[k] * BR[k] * ms[k] / (4 * Math.PI)); });
   };
   // Average light from the upper sky (for cloud ambient and for exposure).
   Atmo.ambient = function (altKm, s, haze, tint) {

@@ -25,3 +25,41 @@ Identified in `research/06` (round 2). Built: cumulus humilis / mediocris with s
 
 ## Built after round 2
 Sharp lower edge for full mid sheets and altostratus; heaps growing out of stratocumulus when CAPE is 150 or more; sample "Lumpy deck from above". Checked with one headless render. PR #3 merged on the owner's "Build it and merge".
+
+## Round 3 (2026-12-03/04): rainbows
+Owner sent rainbow and shower-cloud photographs and asked for a `research/rainbow/` folder, the parameters understood, and the approach augmented because a rainbow's value is its rarity. Built: research folder (six notes); rainbow in the rain veil only where the drawn cloud lets sunlight reach the rain (traced toward the sun), primary and secondary bows, Alexander's dark band, drop-size vividness from the weather code; a checklist line in the reading panel (rain, sun under 42°, broken cloud, drop size, and the gap that the data cannot see); camera option `toward: 'away'`; atlas sample "Showers and a rainbow". Not built: crepuscular rays, iridescence, above-cloud bow with glory, fogbow, supernumerary arcs (see `research/rainbow/05`). Open: tune how often a bow appears in real data once checked on a device.
+
+## Round 4 (2026-12-04): rain, snow and the rainbow geometry
+Owner: spend effort on rain and snow, run simulations, and note a bow needs sun, rain and camera at the right angle. Done: Mie-scattering simulation of rainbows by drop size (`research/rainbow/06 simulations.md`), embedded as `js/bowdata.js` (replaces the hand-fitted colours; adds the halo inside the bow and the dark band between the bows from the same numbers); drop-size and flake-size simulations (`research/rain/`). Findings: old rain was too thin above 1 mm/h (5× at 16 mm/h), old snow 7 to 9× too thin and slanted like rain (10× too upright). Fixed: extinction from fits, slant from wind ÷ fall speed, snow flakes slant near the lens. Bow geometry check: the bow is centred on the point opposite the sun as seen from the camera, 42° radius, so it needs the sun low behind the camera, rain in front, and light reaching the rain. Open: sound, wet ground, convective drop mix, how often a bow shows in live data.
+
+## Round 5 (2026-12-04): wind in gusts
+Owner: think about how wind really works: it comes in gusts, blows a little, and the rain comes in with it; do more research and save under `research/rain`. Done: `research/rain/04 wind and gusts.md` (boundary-layer turbulence, gust factor, time scales, direction swing, a spectral simulation, curtain-sway result); model `gust` values; shader rain slant that surges, lulls and swings, with near-lens streaks flicking. Rendered headless (nimbostratus sample, three frames, no shader errors). Version 0.8.3. Not built: squalls and gust fronts (Made-up), blowing snow, spray, wind sound.
+
+## Round 6 (2026-12-04): check the rules against the physics
+Owner: the page uses rules in place of physics; review, change, test, show, repeat without being asked. First cycle: measured the gust field in the shader against the wind simulation. Found amplitude 28% low and light-wind time scale half too short; fixed (0.8.4) and re-measured to within a few percent; re-rendered with no shader errors. Next candidates to measure the same way: cloud lighting against a single-scattering calculation, the air model in `sun.js` against a reference, rain brightness in sunlight.
+
+## Round 7 (second cycle: the air)
+Jimmy said the sim does not need to be exact; a rule is fine. So: one check, one simple fix.
+- Measured the sky's single-scattering sum against a fine reference (within 5–8%, left) and its second-order fill against a Monte Carlo of the whole air. The fill was too strong near the horizon and the wrong colour.
+- Replaced the fixed tint and 0.28 with a per-colour table by sun height (0.8.5). Note: `research/air/01 second-order light.md`.
+
+## Round 8 (third cycle: sunlight on rain)
+Compared the rain veil's sunlit brightness with Mie phase sums. The old rule was too dim near the sun and far too bright side-on, and ignored cloud shadow. Replaced with a fitted forward lobe gated by the sun's reach (0.8.6). Note: `research/rain/05 sunlight on rain.md`.
+
+## Round 9 (bows are rarely whole)
+Jimmy: rainbows are rarely complete, some doubles, often from fine mist. Mist bows were already in (pale, broad). Added azimuth gaps so the arc is usually a fragment (0.8.7). Note appended to the last file in `research/rainbow/`.
+
+## Round 10 (bows with different suns, and the sun in front)
+Jimmy: the sample looked like a clear day; real bows vary, high or low depending on the sun, sun behind or in front. Added `sun: 'elN'` to presets and four scenes (bow at 14°, tall at 6°, low at 34°, shower lit from behind). Chose a cloud arrangement with dark rain behind the bow (0.8.8). Note in `research/rainbow/06 simulations.md`.
+
+## Round 11 (cloud lighting: measured, rule kept)
+Slab Monte Carlo shows the page's multiple-scattering stand-in is backwards (near zero at the lit surface, bright inside). Two replacements were rendered; both lost the dark bases and structure in some clouds, so the old rule stays. Note: `research/clouds/01 light inside clouds.md`, with what a proper fix needs (a downward light march).
+
+## Round 12 (a bow from a hilltop)
+Added `rainbow-hill` (0.8.9): the ring keeps curving below the horizon, patchy where rain is thin near the camera. Full circle and glory from an aeroplane are still not drawn.
+
+## Round 13 (atlas samples drawn at Wailea, Maui)
+Jimmy asked for the Atlas sample ground to be a tropical Hawaii map or satellite picture, Wailea. All atlas samples now move the place to Wailea (`GC.ATLAS_PLACE`, 20.689 N, 156.441 W) and load that place's real terrain and OpenStreetMap ground colours (0.9.0). Pressing Generate this sky afterwards reads the weather for Wailea, not the place that was open before. Not verified: the sandbox cannot reach the elevation or map tile services, so the real ground was not seen; the offline fallback is a flat dark ground. Cloud layouts are seeded by place, so the bow scenes were re-checked and the main one changed to a 10° sun (a fragment of bow, by design). Todo: confirm on a real device.
+
+## Round 14 (the bow follows the rain and fades)
+Jimmy: gaps should differ with time, follow actual rain density, depend on drop size, and fade in and out over minutes or stay dim. Removed the fixed gap mask; the bow now scales with the rain's thickness along each ray; added a slow rise and fall with drop size, or a steady dim kind (0.9.1). Note in `research/rainbow/06 simulations.md`.
