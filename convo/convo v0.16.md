@@ -51,3 +51,6 @@ Jimmy: rainbows are rarely complete, some doubles, often from fine mist. Mist bo
 
 ## Round 10 (bows with different suns, and the sun in front)
 Jimmy: the sample looked like a clear day; real bows vary, high or low depending on the sun, sun behind or in front. Added `sun: 'elN'` to presets and four scenes (bow at 14°, tall at 6°, low at 34°, shower lit from behind). Chose a cloud arrangement with dark rain behind the bow (0.8.8). Note in `research/rainbow/06 simulations.md`.
+
+## Round 11 (cloud lighting: measured, rule kept)
+Slab Monte Carlo shows the page's multiple-scattering stand-in is backwards (near zero at the lit surface, bright inside). Two replacements were rendered; both lost the dark bases and structure in some clouds, so the old rule stays. Note: `research/clouds/01 light inside clouds.md`, with what a proper fix needs (a downward light march).
