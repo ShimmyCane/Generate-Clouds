@@ -77,9 +77,13 @@ Species and varieties on top of the genus, judged from photographs (`research/06
 - **Drawing:** rows are the cloud pattern squeezed across the wind direction (`uRow`, stretch in `uL0w.z` / `uL1w.z`).
 - **Atlas:** Stratocumulus in rows, Altocumulus perlucidus, Altocumulus in rows, Altocumulus floccus, Cumulus in streets, Ripples from above at sunset, Lumpy deck from above. Full mid sheets and altostratus have a flat sharp base; stratocumulus with CAPE ≥ 150 grows heaps out of the sheet.
 
-## Rainbows (0.8.1)
+## Rain and snow (0.8.2)
 
-Drawn only where sunlight can reach the rain: the shader traces light from the raindrops toward the sun through the cloud it has drawn. Primary bow 42° (red outside), secondary 51° (reversed), dark band between; brightness from drop size (showers 1.0, steady rain 0.7, drizzle 0.3). The reading panel lists the conditions (rain, sun under 42°, broken cloud, drop size) and says the gap toward the sun is made up by the cloud shapes, so Shuffle can show or hide a bow. Not drawn: bows seen from above the cloud, fogbow, supernumerary arcs. Research in `research/rainbow/`.
+From simulated drop and flake sizes (`research/precipitation/`): light lost per km is `0.364 × R^0.63` for rain and `3.33 × R^0.56` for snow (R in mm/h of water), so heavy rain is a wall and snow cuts visibility to about 1 km at moderate rates. Slant is wind ÷ fall speed (rain 3 to 7 m/s, wet snow 1.6, dry snow 1.0), so snow streams sideways. Not done: sound, wet ground, splashes, hail.
+
+## Rainbows (0.8.1, shape from simulation in 0.8.2)
+
+Drawn only where sunlight can reach the rain: the shader traces light from the raindrops toward the sun through the cloud it has drawn. Light from drops comes from a Mie-scattering simulation (`js/bowdata.js`, generated; `research/rainbow/06 simulations.md`): primary bow 40.7° to 42.2° (red outside), secondary 50.5° to 53.5° (reversed, 0.14 as bright), a bright halo inside and a dark band between, for five drop-size mixes chosen by weather type. The reading panel lists the conditions (rain, sun under 42°, broken cloud, drop size) and says the gap toward the sun is made up by the cloud shapes, so Shuffle can show or hide a bow. Not drawn: bows seen from above the cloud, fogbow, supernumerary arcs. Research in `research/rainbow/`.
 
 ## Zoom and sharpness (0.2.0)
 

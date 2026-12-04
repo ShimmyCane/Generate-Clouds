@@ -1,0 +1,47 @@
+# 06 Simulations (2026-12-04)
+
+The first rainbow used hand-fitted Gaussian colours. These calculations replace them with the real light from water drops, and check the numbers in `01` to `04`.
+
+## Method
+- **Mie scattering** (exact theory of light scattering by a sphere), written from scratch in Python with numpy, not kept in the repo (project rule: no test scripts). Check: for 0.5 mm drops it gives blue at 40.6° and red at 42.0°, for 1 mm 40.8° and 42.2°, which matches the textbook bow.
+- Water refractive index from 1.3435 (400 nm) to 1.3289 (700 nm), interpolated.
+- 16 wavelengths from 400 to 700 nm, 36 drop sizes from 0.08 to 6 mm (log steps), angles 36° to 58° from the point opposite the sun, in 0.02° steps.
+- The sun is a disc 0.53° wide: every profile is averaged over that width.
+- Colours: wavelengths turned into linear sRGB with the CIE colour-matching functions (Wyman fit), white-balanced so that a flat spectrum is white (sunlight colour is applied later in the page).
+- Drop-size mixes: Marshall–Palmer rain (the standard exponential mix, `N = 8000 exp(−4.1 R^−0.21 D)`), a narrow drizzle mix, a gamma mix with large drops for showers, and a single 0.08 mm size for mist.
+
+## Results: single drop sizes (angles from the antisolar point)
+| Drop mm | Blue peak | Red peak | Red − blue | Single-colour width | Purity | Supernumerary arcs |
+|---|---|---|---|---|---|---|
+| 0.08 | 39.6° | 40.5° | 0.9° | 3.0° | 0.24 | 0 |
+| 0.17 | 40.1° | 41.4° | 1.3° | 3.2° | 0.29 | 2 |
+| 0.35 | 40.3° | 41.7° | 1.4° | 2.1° | 0.40 | 3 |
+| 0.51 | 40.5° | 41.9° | 1.4° | 0.9° | 0.62 | 6 |
+| 1.07 | 40.7° | 42.1° | 1.4° | 0.6° | 0.69 | 10 |
+| 2.24 | 40.6° | 42.3° | 1.6° | 0.9° | 0.65 | 9 |
+| 4.69 | 40.7° | 42.2° | 1.5° | 0.9° | 0.64 | 12 |
+
+Purity = colour separation ÷ (separation + width of one colour). Under about 0.35 mm the bow is wide and pale; from 0.5 mm up it is narrow and saturated. Small drops shift the bow inward (red as low as 40.5° for mist).
+
+## Results: real rain (mixed drop sizes)
+| Mix | Blue | Red | Brightness FWHM | Secondary ÷ primary | Dark band ÷ primary | Halo inside ÷ primary |
+|---|---|---|---|---|---|---|
+| Mist (0.08 mm) | 39.6° | 40.5° | 2.8° | 0.14 | 0.030 | 0.38 |
+| Drizzle (narrow, 0.25 mm) | 40.4° | 41.7° | 1.2° | 0.14 | 0.017 | 0.26 |
+| Light rain (0.5 mm/h) | 40.6° | 42.0° | 1.2° | 0.14 | 0.016 | 0.25 |
+| Steady rain (4 mm/h) | 40.7° | 42.1° | 1.1° | 0.14 | 0.015 | 0.24 |
+| Big-drop shower | 40.7° | 42.2° | 1.0° | 0.14 | 0.014 | 0.24 |
+
+## What the simulations changed
+1. **Angles:** red outside at 42.0 to 42.2° (not 42.4°) and blue at 40.6 to 40.7°. The secondary is red at 50.5 to 51° and blue at 53.1 to 53.7°. Used from the data directly.
+2. **Brightness width:** the bow's brightness is only about 1° wide (not 1.9°), though the colours spread over about 1.6°. The bow is thinner and more delicate than the first version drew it.
+3. **Secondary strength:** 0.14 of the primary, not 0.22.
+4. **Halo and dark band (new):** the sky just inside the primary gets about a quarter of the primary's peak light from the same drops, while the band between the bows gets about 1.5%. The band is about **16 times darker than the sky inside the bow**, and about 0.4 times the level just outside the secondary. So the dark band (Alexander's band) is a large real effect, and the sky inside the bow brightens. Both come out of the same table in the page.
+5. **Drop size effects:** mist and small-drop drizzle give wide pale bows; large-drop showers give the sharpest, most saturated. A broad mix of sizes (any natural rain) washes out the supernumerary arcs, which need a narrow size range: so those arcs are not drawn.
+6. **Rain rate matters little for the bow's shape:** steady rain at 0.5 and 16 mm/h look almost the same. Drop-size mix (type of weather) matters far more than amount.
+
+## How it is used
+Five rows (mist, drizzle, light rain, steady rain, big-drop shower), 512 angle steps from 28° to 58°, stored as an 8-bit texture in `js/bowdata.js` (generated, 10 KB). The weather type chooses the row. See `04`.
+
+## Limits
+Scalar sun disc (no limb darkening), no polarisation, no cloud-edge contrast, drop shape assumed spherical (large drops flatten, which shifts and weakens the bow in drops over about 2 mm). The mist row is a single 0.08 mm size; real fog is smaller still, so the true fogbow is wider.

@@ -168,6 +168,13 @@
     }
     var pStrength = ov.precipI != null ? ov.precipI : clamp(0.3 + wx.precip / 6, 0.3, 1);
     var pShare = ov.precipShare != null ? ov.precipShare : (lowKey === 'nimbostratus' || lowKey === 'stratus') ? 1 : (lowKey === 'cumulonimbus' || lowKey === 'congestus') ? 0.45 : 0.6;
+    // Rain and snow from simulated drop-size mixes (research/precipitation): rate -> how much light is lost per km, how fast it falls, so how far the wind slants it.
+    var Rr = ov.precipI != null ? 0.1 * Math.pow(300, ov.precipI) : Math.max(wx.precip, 0.1);            // water-equivalent mm per hour (the hand-set slider runs 0.1 to 30)
+    var betaRain = clamp(0.364 * Math.pow(Rr, 0.63), 0.05, 6), betaSnow = clamp(3.33 * Math.pow(Rr, 0.56), 0.3, 9);          // extinction, per km
+    var pBeta = pKind === 2 ? betaSnow : pKind === 3 ? 0.5 * (betaRain + betaSnow) : betaRain;
+    var vFall = pKind === 2 ? (wx.t > -1 ? 1.6 : 1.0) : pKind === 3 ? 3.5 : 3.88 * Math.pow(Rr, 0.12) * ((showers || storm) ? 1.15 : 1);   // m/s: wet or dry snow; mass-weighted rain drop
+    var fallWind = 0.5 * (wx.wind.s + (wx.w850 ? wx.w850.s : wx.wind.s * 1.5));                          // the wind the drops fall through: ground and about 1.5 km
+    var pSlope = clamp(fallWind / vFall, 0, 4);                                                           // km sideways per km fallen
     if (pKind && covLow < 0.05) { covLow = 0.5; }                 // something has to carry the rain
     var snowLine = pKind === 2 ? -1 : (wx.frz != null ? wx.frz : Math.max(wx.t, 0) / 6.5) + 0.2;
     var arid = clamp((52 - wx.rh) / 40, 0, 1);
@@ -197,8 +204,13 @@
     if (wx.precip > 0.1 || storm) R.push({ icon: storm ? '⛈️' : '🌧️', head: storm ? 'Storm' : 'Rain', text: wx.precip.toFixed(1) + ' mm in the hour' + (storm ? ', thunderstorm reported. Lightning flickers while the time lapse plays. Rotation inside a storm, wall clouds and tornado funnels are not in the data and are not drawn.' : '.') });
     if (pKind) R.push({ icon: pKind === 2 ? '🌨️' : '🌧️', head: ['', 'Rain', 'Snow', 'Sleet'][pKind] + ' is drawn', text: 'Why this kind: ' + pWhy + '. It falls under ' + (pShare >= 1 ? 'the whole layer' : 'the thicker parts of the cloud') + ', slanted by the wind.' });
     // A rainbow needs several things at once (research/rainbow). The data covers some; the gap toward the sun is made by the drawn clouds.
-    var bow = 0;
-    if (pKind === 1 || pKind === 3) bow = (code >= 80 && code <= 99) ? 1 : (code >= 61 && code <= 67) ? 0.7 : (code >= 51 && code <= 57) ? 0.3 : ov.precip === 'rain' ? 0.8 : clamp(wx.precip / 1.5, 0.3, 0.8);
+    var bow = 0, bowRow = 3;
+    if (pKind === 1 || pKind === 3) {
+      // which drop-size mix: 0 mist, 1 drizzle, 2 light rain, 3 steady rain, 4 big-drop shower (research/rainbow/06)
+      bowRow = (code >= 80 && code <= 99) ? 3.5 + 0.5 * clamp(Rr / 6, 0, 1) : (code >= 51 && code <= 57) ? 1 : (code >= 61 && code <= 67) ? 2 + clamp(Rr / 6, 0, 1) : ov.precip === 'rain' ? 3 : 2 + clamp(Rr / 4, 0, 1);
+      var vivid = [0.25, 0.5, 0.7, 0.85, 1.0], rf = Math.floor(bowRow), rg = bowRow - rf;
+      bow = vivid[rf] + (vivid[Math.min(rf + 1, 4)] - vivid[rf]) * rg;
+    }
     if (pKind === 3) bow *= 0.5;
     if (pKind === 1 || sp.el > 0 && sp.el < 42 && (showers || storm)) {
       var okSun = sp.el > 0 && sp.el < 42, okRain = pKind === 1, okBroken = covLow >= 0.15 && covLow <= 0.85 && covMid < 0.7 && covHigh < 0.85, okDrops = bow >= 0.7;
@@ -254,7 +266,7 @@
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, bow: bow, precip: [pKind, pKind ? pStrength : 0, pShare, clamp(wx.wind.s / 12, 0, 1.2)],
+        vary: vary, cmix: cmix, bow: bow, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, bowV: (bowRow + 0.5) / 5,
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint), skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, exposure: clamp(0.26 / scene, 0.35, 110), night: night, rain: rain, flashy: flashy

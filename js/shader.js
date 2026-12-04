@@ -47,7 +47,8 @@ uniform vec4 uReg;               // weight of the regional data, half-width km, 
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
 uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
-uniform float uBow;              // how vivid a bow would be: big drops 1, steady rain 0.7, drizzle 0.3
+uniform float uBow; uniform float uBowV; uniform float uBeta; uniform sampler2D uBowTex;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
+             // how vivid a bow would be: big drops 1, steady rain 0.7, drizzle 0.3
 uniform vec4 uPrecip;            // 0 none 1 rain 2 snow 3 sleet, strength 0..1, share of sky raining, slant
 uniform vec4 uFeat;              // x, z km from the camera, 0 none 1 funnel 2 microburst, strength
 uniform vec4 uFeatB;             // cloud base km, seed, ground km, over water 0/1
@@ -525,17 +526,10 @@ float sunReach(vec3 pl) {
 }
 // A rainbow: sunlight bent and reflected inside raindrops. The primary bow is a ring 40.5 to 42.4 degrees around the point opposite the sun
 // (red outside), the fainter secondary bow 50.3 to 53.7 degrees (red inside). It shows only where rain hangs along the ray.
-vec3 spectrum(float f) {                                  // 0 violet ... 1 red
-  float r = exp(-pow((f - 0.92) / 0.2, 2.0)) + 0.3 * exp(-pow(f / 0.1, 2.0));
-  float g = exp(-pow((f - 0.5) / 0.2, 2.0)); float b = exp(-pow((f - 0.12) / 0.22, 2.0));
-  return vec3(r, g, b);
-}
-vec3 rainbow(vec3 rd) {
+vec3 rainbow(vec3 rd) {                                   // simulated light from drops, by angle from the point opposite the sun (js/bowdata.js)
   float th = acos(clamp(dot(rd, -uSunDir), -1.0, 1.0)) * 180.0 / PI;
-  float f1 = (th - 40.5) / 1.9; float f2 = (53.7 - th) / 3.4;
-  vec3 c = spectrum(clamp(f1, 0.0, 1.0)) * smoothstep(-0.12, 0.1, f1) * smoothstep(1.12, 0.9, f1);
-  c += 0.22 * spectrum(clamp(f2, 0.0, 1.0)) * smoothstep(-0.1, 0.08, f2) * smoothstep(1.1, 0.92, f2);
-  return c;
+  vec3 c = texture2D(uBowTex, vec2(clamp((th - 28.0) / 30.0, 0.0, 1.0), uBowV)).rgb;
+  return c * c;
 }
 vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float base = uL0a.x + 0.12; float t0 = 0.0; float t1 = tMax;
@@ -544,12 +538,7 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   t1 = min(t1, t0 + 70.0);
   if (t1 <= t0) return vec4(0.0, 0.0, 0.0, 1.0);
   float dt = (t1 - t0) / 12.0; float od = 0.0; float tw = 0.0;
-  vec3 bc = vec3(0.0); float bandW = 0.0; float bowReach = 0.0;
-  if (uBow > 0.0 && uPrecip.x > 0.5 && uPrecip.x < 1.5 && uSunDir.y > 0.0 && uSunDir.y < 0.7) {
-    bc = rainbow(rd); float th = acos(clamp(dot(rd, -uSunDir), -1.0, 1.0)) * 180.0 / PI;
-    bandW = smoothstep(42.4, 43.6, th) * smoothstep(50.3, 49.1, th);
-  }
-  bool bowOn = max(bc.r, max(bc.g, bc.b)) > 0.01 || bandW > 0.01;
+  bool bowOn = uBow > 0.0 && uPrecip.x > 0.5 && uPrecip.x < 1.5 && uSunDir.y > 0.0 && uSunDir.y < 0.7;       // rain only, sun above the horizon
   vec2 wdir = vec2(cos(uSea.z), sin(uSea.z));
   for (int i = 0; i < 12; i++) {
     float t = t0 + (float(i) + jit) * dt;
@@ -561,21 +550,19 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
       float streak = (0.35 + 1.3 * noise(vec3(s * 2.3, 3.0))) * (0.6 + 0.8 * noise(vec3(s * 8.0, 5.0)));
       float d = c * streak * smoothstep(base, base - 0.35, h) * dt;
       od += d; tw += d * t;
-      if (bowOn) bowReach += d * sunReach(pl);
     }
   }
   if (od <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   float snowy = uPrecip.x > 1.5 ? (uPrecip.x > 2.5 ? 0.5 : 1.0) : 0.0;
-  float a = 1.0 - exp(-od * uPrecip.y * mix(0.42, 0.85, snowy));
+  float a = 1.0 - exp(-od * uBeta);                                  // uBeta: extinction per km from the drop-size mix (research/precipitation)
   float mu = dot(rd, uSunDir);
   vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.03 * (1.0 + 7.0 * hg(mu, 0.7));
   vec3 fog = exp(-(tw / od) * uFogK);
   S = S * fog + bg * (1.0 - fog);
   vec3 bowRGB = vec3(0.0);
-  if (bowOn) {                                                       // a rainbow, only where sunlight reaches the rain
-    float reach = bowReach / od;
-    bowRGB = bc * uSunC * 1.0 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * 12.0));    // enough drops along the ray, not the veil's own opacity
-    S *= 1.0 - 0.28 * bandW * uBow * reach;                          // Alexander's dark band
+  if (bowOn) {                                                       // light from the drops: the bow, the halo inside it, the dark band between the bows
+    float tc = tw / od; float reach = sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc));     // does sunlight reach the middle of the rain along this ray?
+    bowRGB = rainbow(rd) * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * 12.0)) * (1.0 - smoothstep(5.0, 12.0, tc));    // enough drops along the ray, not the veil's own opacity
   }
   return vec4(S * a + bowRGB, 1.0 - a);
 }
@@ -648,12 +635,12 @@ float nearDrops(vec2 sp) {
     float fl = float(L);
     if (snowy < 0.5 || (uPrecip.x > 2.5 && L == 0)) {
       float sc = 34.0 + 36.0 * fl;
-      vec2 g = vec2(sp.x * sc + sp.y * sc * uPrecip.w * 0.5, sp.y * sc * 0.07 + uSea.y * (5.0 + 3.0 * fl));
+      vec2 g = vec2(sp.x * sc + sp.y * sc * min(uPrecip.w, 1.5) * 0.5, sp.y * sc * 0.07 + uSea.y * (5.0 + 3.0 * fl));
       vec2 id = floor(g); vec2 f = fract(g);
       a += step(0.80 - 0.4 * uPrecip.y, hash12(id + fl * 17.0)) * smoothstep(0.09, 0.0, abs(f.x - 0.5)) * smoothstep(0.0, 0.3, f.y) * smoothstep(1.0, 0.5, f.y) * 0.5;
     } else {
       float sc = 16.0 + 18.0 * fl;
-      vec2 g = vec2(sp.x * sc + sin(uSea.y * 0.7 + sp.y * 6.0 + fl) * 0.35, sp.y * sc + uSea.y * (1.1 + 0.8 * fl));
+      vec2 g = vec2(sp.x * sc + sin(uSea.y * 0.7 + sp.y * 6.0 + fl) * 0.35 + sp.y * sc * min(uPrecip.w, 1.5) * 0.5, sp.y * sc + uSea.y * (1.1 + 0.8 * fl));
       vec2 id = floor(g); vec2 f = fract(g); float hh = hash12(id + fl * 31.0);
       a += step(0.72 - 0.4 * uPrecip.y, hh) * smoothstep(0.13, 0.03, length(f - 0.5 - (vec2(hh, fract(hh * 7.3)) - 0.5) * 0.5)) * 0.8;
     }
