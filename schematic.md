@@ -77,6 +77,10 @@ Species and varieties on top of the genus, judged from photographs (`research/06
 - **Drawing:** rows are the cloud pattern squeezed across the wind direction (`uRow`, stretch in `uL0w.z` / `uL1w.z`).
 - **Atlas:** Stratocumulus in rows, Altocumulus perlucidus, Altocumulus in rows, Altocumulus floccus, Cumulus in streets, Ripples from above at sunset, Lumpy deck from above. Full mid sheets and altostratus have a flat sharp base; stratocumulus with CAPE ≥ 150 grows heaps out of the sheet.
 
+## Rainbows (0.8.1)
+
+Drawn only where sunlight can reach the rain: the shader traces light from the raindrops toward the sun through the cloud it has drawn. Primary bow 42° (red outside), secondary 51° (reversed), dark band between; brightness from drop size (showers 1.0, steady rain 0.7, drizzle 0.3). The reading panel lists the conditions (rain, sun under 42°, broken cloud, drop size) and says the gap toward the sun is made up by the cloud shapes, so Shuffle can show or hide a bow. Not drawn: bows seen from above the cloud, fogbow, supernumerary arcs. Research in `research/rainbow/`.
+
 ## Zoom and sharpness (0.2.0)
 
 - **Zoom** from 110° down to 2° (35×) by pinch, wheel, or the Zoom slider in Adjust.

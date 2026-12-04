@@ -202,7 +202,7 @@
     orbitOff(); R.cam.x = 0; R.cam.z = 0;
     R.cam.alt = p.cam.alt; R.cam.pitch = p.cam.pitch; R.cam.fov = 70;
     var sp = GC.Sun.pos(ms, S.place.lat, S.place.lon);
-    R.cam.yaw = p.cam.toward === 'sun' ? sp.az : (sp.az + 110) % 360;
+    R.cam.yaw = p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
     setAltSlider(R.cam.alt);
     showData(W.sampleTimeline(p.wx, ms, off));
     restart(true);

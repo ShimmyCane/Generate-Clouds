@@ -25,3 +25,6 @@ Identified in `research/06` (round 2). Built: cumulus humilis / mediocris with s
 
 ## Built after round 2
 Sharp lower edge for full mid sheets and altostratus; heaps growing out of stratocumulus when CAPE is 150 or more; sample "Lumpy deck from above". Checked with one headless render. PR #3 merged on the owner's "Build it and merge".
+
+## Round 3 (2026-12-03/04): rainbows
+Owner sent rainbow and shower-cloud photographs and asked for a `research/rainbow/` folder, the parameters understood, and the approach augmented because a rainbow's value is its rarity. Built: research folder (six notes); rainbow in the rain veil only where the drawn cloud lets sunlight reach the rain (traced toward the sun), primary and secondary bows, Alexander's dark band, drop-size vividness from the weather code; a checklist line in the reading panel (rain, sun under 42°, broken cloud, drop size, and the gap that the data cannot see); camera option `toward: 'away'`; atlas sample "Showers and a rainbow". Not built: crepuscular rays, iridescence, above-cloud bow with glory, fogbow, supernumerary arcs (see `research/rainbow/05`). Open: tune how often a bow appears in real data once checked on a device.
