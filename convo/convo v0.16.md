@@ -34,3 +34,6 @@ Owner: spend effort on rain and snow, run simulations, and note a bow needs sun,
 
 ## Round 5 (2026-12-04): wind in gusts
 Owner: think about how wind really works: it comes in gusts, blows a little, and the rain comes in with it; do more research and save under `research/rain`. Done: `research/rain/04 wind and gusts.md` (boundary-layer turbulence, gust factor, time scales, direction swing, a spectral simulation, curtain-sway result); model `gust` values; shader rain slant that surges, lulls and swings, with near-lens streaks flicking. Rendered headless (nimbostratus sample, three frames, no shader errors). Version 0.8.3. Not built: squalls and gust fronts (Made-up), blowing snow, spray, wind sound.
+
+## Round 6 (2026-12-04): check the rules against the physics
+Owner: the page uses rules in place of physics; review, change, test, show, repeat without being asked. First cycle: measured the gust field in the shader against the wind simulation. Found amplitude 28% low and light-wind time scale half too short; fixed (0.8.4) and re-measured to within a few percent; re-rendered with no shader errors. Next candidates to measure the same way: cloud lighting against a single-scattering calculation, the air model in `sun.js` against a reference, rain brightness in sunlight.

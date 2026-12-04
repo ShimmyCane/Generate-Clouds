@@ -46,6 +46,17 @@ Finding 2: the whole curtain wobbles much less than the wind (a long fall averag
 - Everything runs with the time-lapse clock, so a still frame is one instant of the gusts and a playing sky shows them move.
 - **Not caused by the data:** the pattern is a made-up but statistically right wobble. Only its size comes from the forecast gust.
 
+## Check of the page's own gust field (0.8.4)
+The shader's gust pattern (`gustF`) was ported to a script and sampled at one point for 20,000 s, then compared with the simulation above. Script not kept.
+
+| Mean wind | sd, first version | sd, fixed | Integral time, first | fixed | Integral time, simulation |
+|---|---|---|---|---|---|
+| 3 m/s | 0.72 | 0.96 | 22 s | 36 s | 41 s |
+| 8 m/s | 0.73 | 0.98 | 13 s | 18 s | 17 s |
+| 14 m/s | 0.70 | 0.99 | 9 s | 10 s | 10 s |
+
+The first version was a guess: its amplitude was 28% under the intended intensity (so the strongest gust was about 2.2 sd, not 3) and it decorrelated too fast in light wind because of an extra time term. Fixed by scaling the amplitude (5.5 to 7.6) and slowing the time terms. Remaining differences: the pattern is slightly flat-topped (kurtosis 2.5 to 2.7 against 3 for a normal curve) and it has no sharp spectral slope; both are small beside the forecast's own gust error.
+
 ## Not done
 - Squall and gust-front pulses (step change, direction jump, shelf cloud and dust or spray ahead): Made-up, to label when built.
 - Blowing snow, spray off water, trees and grass moving in the gusts, wave patches under gusts.

@@ -511,8 +511,8 @@ vec3 seaColor(vec3 pl, vec3 rd, float t) {
 float gustF(vec2 xz, float t, float k) {
   vec2 wd = vec2(cos(uSea.z), sin(uSea.z));
   vec2 p = xz - wd * (uSea.w * 0.001 * t);
-  float f = 0.7 * noise(vec3(p / 0.15 + k * 17.0, t * 0.02 + 3.0 * k)) + 0.3 * noise(vec3(p / 0.6 + 5.0 + k * 3.0, t * 0.01 + 9.0));
-  return (f - 0.5) * 5.5;
+  float f = 0.7 * noise(vec3(p / 0.15 + k * 17.0, t * 0.005 + 3.0 * k)) + 0.3 * noise(vec3(p / 0.6 + 5.0 + k * 3.0, t * 0.0025 + 9.0));
+  return (f - 0.5) * 7.6;
 }
 float rainCell(vec2 xz) {                                         // 0..1: is precipitation falling on this spot?
   if (uPrecip.z >= 0.99) return 1.0;
