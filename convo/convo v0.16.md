@@ -37,3 +37,8 @@ Owner: think about how wind really works: it comes in gusts, blows a little, and
 
 ## Round 6 (2026-12-04): check the rules against the physics
 Owner: the page uses rules in place of physics; review, change, test, show, repeat without being asked. First cycle: measured the gust field in the shader against the wind simulation. Found amplitude 28% low and light-wind time scale half too short; fixed (0.8.4) and re-measured to within a few percent; re-rendered with no shader errors. Next candidates to measure the same way: cloud lighting against a single-scattering calculation, the air model in `sun.js` against a reference, rain brightness in sunlight.
+
+## Round 7 (second cycle: the air)
+Jimmy said the sim does not need to be exact; a rule is fine. So: one check, one simple fix.
+- Measured the sky's single-scattering sum against a fine reference (within 5–8%, left) and its second-order fill against a Monte Carlo of the whole air. The fill was too strong near the horizon and the wrong colour.
+- Replaced the fixed tint and 0.28 with a per-colour table by sun height (0.8.5). Note: `research/air/01 second-order light.md`.

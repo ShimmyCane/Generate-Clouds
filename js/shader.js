@@ -38,7 +38,7 @@ uniform vec3 uSeed; uniform float uEvolve;
 uniform float uExposure; uniform float uNight; uniform float uRain;
 uniform float uFlash; uniform vec2 uFlashPos; uniform float uGain; uniform float uBoltSeed;
 uniform float uPix; uniform float uFar; uniform float uFineK;    // size of one pixel (radians); how far clouds are drawn (km)
-uniform int uSteps; uniform int uLSteps; uniform float uMS;
+uniform int uSteps; uniform int uLSteps; uniform vec3 uMS;
 uniform vec4 uTerr;              // half-width of the terrain map km, highest point km, snow line km, dryness 0..1
 uniform vec2 uCity;              // how built-up the place is 0..1, (unused)
 uniform int uTSteps; uniform float uTGrow;                       // terrain: steps, growth of the step with distance
@@ -141,7 +141,7 @@ vec3 sky(vec3 ro, vec3 rd, out vec3 trans, float tHit) {
   }
   trans = exp(-airExt(od));
   // second-order light: a soft blue fill that keeps the zenith blue at twilight
-  return uSunI * (sumR * BR * pR + sumM * BM * uHaze * pM * uHazeTint + sumS * BR * vec3(0.55, 0.8, 1.0) * uMS / (4.0 * PI));
+  return uSunI * (sumR * BR * pR + sumM * BM * uHaze * pM * uHazeTint + sumS * BR * uMS / (4.0 * PI));
 }
 
 float satCover(vec2 xz);                       // defined with the world lookups below
