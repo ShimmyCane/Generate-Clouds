@@ -45,3 +45,6 @@ Jimmy said the sim does not need to be exact; a rule is fine. So: one check, one
 
 ## Round 8 (third cycle: sunlight on rain)
 Compared the rain veil's sunlit brightness with Mie phase sums. The old rule was too dim near the sun and far too bright side-on, and ignored cloud shadow. Replaced with a fitted forward lobe gated by the sun's reach (0.8.6). Note: `research/rain/05 sunlight on rain.md`.
+
+## Round 9 (bows are rarely whole)
+Jimmy: rainbows are rarely complete, some doubles, often from fine mist. Mist bows were already in (pale, broad). Added azimuth gaps so the arc is usually a fragment (0.8.7). Note appended to the last file in `research/rainbow/`.
