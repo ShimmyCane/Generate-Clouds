@@ -55,3 +55,6 @@ Jimmy: the sample looked like a cloudless day, and real bows differ: sometimes h
 - A bow is seen against dark rain cloud with sun reaching it from a gap behind. The earlier sample had thin rain under bright heaps, so the bow vanished into blue sky.
 - 0.8.8: presets can now say `sun: 'el12'` (the evening moment the sun is 12° up). Four bow scenes: `rainbow` (14°), `rainbow-high` (6°, tall), `rainbow-low` (34°, short arc at the horizon), `shower-sunward` (camera toward the sun, no bow in view). They use a chosen cloud arrangement (`ov.shuffle: 7`, 40% low cover) that puts rain cloud in the bow's direction.
 Not done: a full ring from an aeroplane or hilltop; bows on the sea or in waterfall spray; the arrangement is picked by seed, not generated from the sun's direction.
+
+## From a hill (0.8.9)
+`rainbow-hill`: camera 350 m up, below the cloud base, looking down a little. The ring continues below the horizon on the side where rain falls. It stays patchy there: the bow code asks for enough drops along the ray, and rain close to the camera is thin. Inside the cloud layer (900 m in this scene) the picture is only fog, which is also what a real hill in cloud looks like. Not done: the full circle with the plane's shadow at the middle (glory) from above the rain.

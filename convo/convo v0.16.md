@@ -54,3 +54,6 @@ Jimmy: the sample looked like a clear day; real bows vary, high or low depending
 
 ## Round 11 (cloud lighting: measured, rule kept)
 Slab Monte Carlo shows the page's multiple-scattering stand-in is backwards (near zero at the lit surface, bright inside). Two replacements were rendered; both lost the dark bases and structure in some clouds, so the old rule stays. Note: `research/clouds/01 light inside clouds.md`, with what a proper fix needs (a downward light march).
+
+## Round 12 (a bow from a hilltop)
+Added `rainbow-hill` (0.8.9): the ring keeps curving below the horizon, patchy where rain is thin near the camera. Full circle and glory from an aeroplane are still not drawn.
