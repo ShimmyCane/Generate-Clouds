@@ -63,3 +63,7 @@ Jimmy asked for the Atlas sample ground to be a tropical Hawaii map or satellite
 
 ## Round 14 (the bow follows the rain and fades)
 Jimmy: gaps should differ with time, follow actual rain density, depend on drop size, and fade in and out over minutes or stay dim. Removed the fixed gap mask; the bow now scales with the rain's thickness along each ray; added a slow rise and fall with drop size, or a steady dim kind (0.9.1). Note in `research/rainbow/06 simulations.md`.
+
+## Round 15 (phenomena as separate files, 0.9.2)
+Jimmy: give each weather phenomenon its own JS file, triggered on its own, and do the same with other scripts where it helps. Built a registry (`js/phenomena.js`): each effect in `js/phenomena/<name>.js` declares its uniforms, shader pieces for four hook points (`funcs`, `veil`, `sky`, `post`), a per-hour rule, a per-frame rule, reading lines and Atlas scenes. The core files now only have the hook points. The rainbow was moved first as the reference (`js/phenomena/rainbow.js`): the bow uniforms are identical to before and the picture differs only in the clock-driven rain streaks. Research for crepuscular rays, twilight, moon, fog and lightning was done by parallel agents (`research/<name>/`); building follows in that order.
+Other scripts that could be split the same way: the reading panel lines (they all live in `skymodel.js`), the sample scenes (`presets.js`), and `app.js` (playback, timeline, camera modes).

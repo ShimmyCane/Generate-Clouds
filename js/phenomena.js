@@ -1,0 +1,79 @@
+/* Generate Clouds — the phenomena registry.
+   Each natural sky effect (rainbow, crepuscular rays, moon, fog, ...) lives in its own file in js/phenomena/ and registers here.
+   The core files (skymodel.js, shader.js, renderer.js) only know the hook points below, not the effects themselves.
+   Load order in index.html: this file, then js/phenomena/*.js, then shader.js (which assembles the shader from the pieces).
+
+   A phenomenon is an object:
+   {
+     id: 'rainbow', name: 'Rainbow',
+     uniforms: { uBow: 'float', uBowTex: 'sampler2D', uSomething: 'vec3' },      // declared in the shader and created in the renderer for you
+     init: function (U, THREE) {},                                              // once, when the renderer starts: textures, initial values
+     glsl: {                                                                    // pieces of the fragment shader, put at fixed hook points
+       funcs: '...',   // functions: after the cloud and rain helpers, before precipVeil() and main()
+       veil:  '...',   // inside precipVeil(), before it returns: add light to `extra` (vec3). Has rd, od, tw, tc, fog, reach, S, a
+       sky:   '...',   // in main(), after the ground and air are drawn: may change `bg`. Has rd, ro, tG, tMax, mu, jit, bg
+       post:  '...'    // in main(), after clouds are composed, before exposure: may change `col`. Has rd, ro, tG, mu, jit, col
+     },
+     prepare: function (ctx) { return state; },                                  // once per weather hour (model build): push reading lines to ctx.R, decide if/how strong
+     frame: function (state, ctx, simT) { return { uBow: 0.5 }; },               // every frame: values for this effect's uniforms (names as in `uniforms`)
+     presets: [ { id: 'rainbow', ... } ]                                         // Atlas scenes, appended to GC.PRESETS
+   }
+   ctx (from skymodel.js): R (reading lines), wx, place, ov, sp (sun position), code, Rr, pKind, showers, storm, covLow, covMid, covHigh,
+   rnd (repeatable dice for the seed), clamp, pct. A new effect that needs another value adds it to ctx in skymodel.js (one line). */
+(function () {
+  'use strict';
+  var GC = window.GC = window.GC || {};
+  var P = GC.Phenomena = { list: [] };
+
+  P.register = function (p) {
+    P.list.push(p);
+    if (p.presets && p.presets.length) { GC.PRESETS = GC.PRESETS || []; Array.prototype.push.apply(GC.PRESETS, p.presets); }
+    return p;
+  };
+
+  // ---- shader assembly ----
+  function slot(name) { return P.list.map(function (p) { return p.glsl && p.glsl[name] ? '// --- ' + p.id + ' (' + name + ') ---\n' + p.glsl[name] : ''; }).join('\n'); }
+  function decls() {
+    var out = [];
+    P.list.forEach(function (p) { Object.keys(p.uniforms || {}).forEach(function (n) { out.push('uniform ' + p.uniforms[n] + ' ' + n + ';   // ' + p.id); }); });
+    return out.join('\n');
+  }
+  P.assemble = function (src) {
+    return src.replace('//@PH_DECL', decls).replace('//@PH_FUNCS', function () { return slot('funcs'); })
+      .replace('//@PH_VEIL', function () { return slot('veil'); }).replace('//@PH_SKY', function () { return slot('sky'); }).replace('//@PH_POST', function () { return slot('post'); });
+  };
+
+  // ---- renderer ----
+  P.makeUniforms = function (U, THREE) {
+    P.list.forEach(function (p) {
+      var u = p.uniforms || {};
+      Object.keys(u).forEach(function (n) {
+        var t = u[n], v = t === 'float' || t === 'int' ? 0 : t === 'vec2' ? new THREE.Vector2() : t === 'vec3' ? new THREE.Vector3() : t === 'vec4' ? new THREE.Vector4() : null;
+        U[n] = { value: v };
+      });
+      if (p.init) p.init(U, THREE);
+    });
+  };
+  P.apply = function (U, F) {
+    var ph = F.ph || {};
+    P.list.forEach(function (p) {
+      var f = ph[p.id]; if (!f) return;
+      Object.keys(p.uniforms || {}).forEach(function (n) {
+        var t = p.uniforms[n], v = f[n]; if (v == null || t === 'sampler2D') return;
+        if (t === 'float' || t === 'int') U[n].value = v; else U[n].value.set.apply(U[n].value, v);
+      });
+    });
+  };
+
+  // ---- model ----
+  P.prepare = function (ctx) {
+    var st = {};
+    P.list.forEach(function (p) { if (p.prepare) st[p.id] = p.prepare(ctx); });
+    return st;
+  };
+  P.frame = function (st, ctx, simT) {
+    var out = {};
+    P.list.forEach(function (p) { if (p.frame) out[p.id] = p.frame(st[p.id], ctx, simT); });
+    return out;
+  };
+})();

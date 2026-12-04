@@ -16,7 +16,7 @@
     'void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
   ].join('\n');
 
-  GC.FRAG = `precision highp float;
+  GC.FRAG = GC.Phenomena.assemble(`precision highp float;
 varying vec2 vUv;
 uniform sampler2D uNoise;
 uniform sampler2D uTerrain;      // red = height km, green = land (1) or sea (0), smoothed
@@ -48,7 +48,8 @@ uniform vec2 uVar;               // low layer: share of tall cells, short / tall
 uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
 uniform vec4 uGust;             // wind gustiness (sd / mean), direction swing (radians), rain fall speed (m/s), unused
-uniform float uBow; uniform float uBowV; uniform float uBeta; uniform sampler2D uBowTex;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
+//@PH_DECL
+uniform float uBeta;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
              // how vivid a bow would be: big drops 1, steady rain 0.7, drizzle 0.3
 uniform vec4 uPrecip;            // 0 none 1 rain 2 snow 3 sleet, strength 0..1, share of sky raining, slant
 uniform vec4 uFeat;              // x, z km from the camera, 0 none 1 funnel 2 microburst, strength
@@ -533,13 +534,7 @@ float sunReach(vec3 pl) {
   }
   return r * (1.0 - 0.75 * uL1a.z) * (1.0 - 0.25 * uC.y);
 }
-// A rainbow: sunlight bent and reflected inside raindrops. The primary bow is a ring 40.5 to 42.4 degrees around the point opposite the sun
-// (red outside), the fainter secondary bow 50.3 to 53.7 degrees (red inside). It shows only where rain hangs along the ray.
-vec3 rainbow(vec3 rd) {                                   // simulated light from drops, by angle from the point opposite the sun (js/bowdata.js)
-  float th = acos(clamp(dot(rd, -uSunDir), -1.0, 1.0)) * 180.0 / PI;
-  vec3 c = texture2D(uBowTex, vec2(clamp((th - 28.0) / 30.0, 0.0, 1.0), uBowV)).rgb;
-  return c * c;
-}
+//@PH_FUNCS
 vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float base = uL0a.x + 0.12; float t0 = 0.0; float t1 = tMax;
   if (uAlt < base) { if (rd.y > 0.0) t1 = min(t1, (base - uAlt) / rd.y); }
@@ -547,7 +542,6 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   t1 = min(t1, t0 + 70.0);
   if (t1 <= t0) return vec4(0.0, 0.0, 0.0, 1.0);
   float dt = (t1 - t0) / 12.0; float od = 0.0; float tw = 0.0;
-  bool bowOn = uBow > 0.0 && uPrecip.x > 0.5 && uPrecip.x < 1.5 && uSunDir.y > 0.0 && uSunDir.y < 0.7;       // rain only, sun above the horizon
   vec2 wdir = vec2(cos(uSea.z), sin(uSea.z));
   for (int i = 0; i < 12; i++) {
     float t = t0 + (float(i) + jit) * dt;
@@ -581,11 +575,9 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.04 * lobe * reach;
   vec3 fog = exp(-(tw / od) * uFogK);
   S = S * fog + bg * (1.0 - fog);
-  vec3 bowRGB = vec3(0.0);
-  if (bowOn) {                                                       // light from the drops: the bow, the halo inside it, the dark band between the bows
-    bowRGB = rainbow(rd) * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * uBeta * 1.6)) * (1.0 - smoothstep(5.0, 12.0, tc));    // brightness follows the rain actually on the ray (its thickness: how many drops, of what size), so the bow thins and goes where the rain does
-  }
-  return vec4(S * a + bowRGB, 1.0 - a);
+  vec3 extra = vec3(0.0);
+  //@PH_VEIL
+  return vec4(S * a + extra, 1.0 - a);
 }
 // A funnel (tornado over land, waterspout over water) or a microburst, as a small volume under the cloud base.
 vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
@@ -724,6 +716,7 @@ void main() {
     bg += uNight * vec3(0.00016, 0.00026, 0.00060) * (0.6 + 0.4 * (1.0 - max(rd.y, 0.0)));
   }
   float tMax = tG > 0.0 ? tG : 1.0e9;
+  //@PH_SKY
 
   // weather under the cloud base: rain or snow, a funnel or microburst, a bolt
   vec3 ucol = vec3(0.0); float utr = 1.0;
@@ -759,11 +752,12 @@ void main() {
     if (here > 0.05) col += (uAmbTop + uAmbBot) * 0.55 * nearDrops(vec2(s.x * uAspect, s.y)) * here * uPrecip.y;
   }
 
+  //@PH_POST
   col *= uExposure;
   col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);
   col = pow(col, vec3(1.0 / 2.2));
   col += (jit - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
 }
-`;
+`);
 })();

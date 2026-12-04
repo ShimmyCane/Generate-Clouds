@@ -22,7 +22,9 @@ Make `research/<phenomenon>/` with numbered notes (`00 README.md` index, `01 phy
 ## 2. Measure with a small simulation
 Write a short script in the scratchpad (Mie, Monte Carlo, a port of the shader function, a geometry check). One reference run, not a research programme. Goal: numbers to fit a simple rule. Stop when there is enough.
 
-## 3. Fit a simple rule and build it
+## 3. Fit a simple rule and build it (as one file in `js/phenomena/`)
+Each phenomenon is its own file, `js/phenomena/<name>.js`, registered with `GC.Phenomena.register({...})` (see the header of `js/phenomena.js`, and `js/phenomena/rainbow.js` as the reference). The file declares its uniforms (the shader declarations and renderer uniforms are generated), GLSL pieces for the hook points `funcs`, `veil`, `sky`, `post`, a `prepare(ctx)` rule (once per weather hour: decide if and how strong, push reading lines) and a `frame(state, ctx, simT)` rule (per frame values), and its Atlas `presets`. Add the `<script>` line to `index.html` before `shader.js`. Only touch the core files for a new hook point or a new `ctx` field, and keep that to a line or two. Everything below goes in that file.
+
 - Prefer a short table or formula fitted to the reference over hand-tuning by eye. Bake large tables into a js data file only if needed (like `js/bowdata.js`).
 - **Tie the feature to what it depends on**, not to a fixed mask or number: the quantity along each ray (rain, haze, cloud edge), the sun, the time, the particle size. That gives variety for free (gaps that move, fading over minutes).
 - Gate it physically: the model's `js/skymodel.js` decides if and how strongly (from data); `js/shader.js` draws it; pass values as uniforms through `js/renderer.js`. Add a line to the reading panel saying whether the data allows it (✅/❌ with reasons) and what it is not.
@@ -45,4 +47,4 @@ Headless Chromium with the WebGL flags (`/smoke-test`). Route `open-meteo.com` h
 Commit with the trailers the session reminder gives, push the designated branch, open a **draft** PR if none is open, subscribe to PR activity. Report: what changed, what the check found, what was not done, what needs a device. Do not merge or mark ready unless the user says so.
 
 ## Working with agents
-Research and simulation for several phenomena can run in parallel (they write only their own `research/<name>/` folder and scratchpad). Building touches shared files (`js/shader.js`, `js/skymodel.js`, `js/presets.js`, `js/core.js`, the convo file), so integrate one phenomenon at a time, in the order the user gave, each starting from the previous one's committed work.
+Research and simulation for several phenomena can run in parallel (they write only their own `research/<name>/` folder and scratchpad). Each phenomenon is its own file, so building is mostly separate, but some need a change to shared code (the air model, the sky function, the terrain, audio) and the version number and convo file are shared: integrate those one at a time, in the order the user gave, each starting from the previous one's committed work.
