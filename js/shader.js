@@ -111,26 +111,27 @@ vec2 sph(vec3 ro, vec3 rd, float r) {
 // ---------- the air ----------
 vec3 airDens(float h) { return vec3(exp(-max(h, 0.0) / 8.0), exp(-max(h, 0.0) / 1.2), max(0.0, 1.0 - abs(h - 25.0) / 15.0)); }
 vec3 airExt(vec3 od) { return BR * od.x + vec3(BM * uHaze * 1.15) * od.y + BO * od.z; }
-float planetShadow(vec3 p) {                    // narrow edge (the sun disc's penumbra), same numbers as shadow() in js/sun.js
-  float b = dot(p, uSunR); if (b > 0.0) return 1.0;
+// The air functions take the light's direction (the Sun, or the Moon when it is the light: js/phenomena/moon.js); sky() below keeps the Sun's old call.
+float planetShadowL(vec3 p, vec3 LR) {          // narrow edge (the sun disc's penumbra), same numbers as shadow() in js/sun.js
+  float b = dot(p, LR); if (b > 0.0) return 1.0;
   float d = sqrt(max(dot(p, p) - b * b, 0.0));
   float w = max(0.3, 0.0047 * (-b));
   return smoothstep(RE - w, RE + w, d);
 }
-vec3 sunOD(vec3 p) {
-  vec2 ta = sph(p, uSunR, RA); float dt = ta.y / 6.0; vec3 od = vec3(0.0);
-  for (int i = 0; i < 6; i++) { vec3 q = p + uSunR * ((float(i) + 0.5) * dt); od += airDens(length(q) - RE) * dt; }
+vec3 sunODL(vec3 p, vec3 LR) {
+  vec2 ta = sph(p, LR, RA); float dt = ta.y / 6.0; vec3 od = vec3(0.0);
+  for (int i = 0; i < 6; i++) { vec3 q = p + LR * ((float(i) + 0.5) * dt); od += airDens(length(q) - RE) * dt; }
   return od;
 }
 
 // The air between the camera and tHit (or to the top of the air when tHit < 0).
-vec3 sky(vec3 ro, vec3 rd, out vec3 trans, float tHit) {
+vec3 skyL(vec3 ro, vec3 rd, vec3 L, vec3 LR, float I, vec3 msv, out vec3 trans, float tHit) {     // L: the light's direction, LR: the same lifted by refraction, I: its strength, msv: its second-order fill
   vec2 ta = sph(ro, rd, RA);
   float t0 = max(ta.x, 0.0); float t1 = ta.y;
   if (tHit > 0.0) t1 = min(t1, tHit);
   trans = vec3(1.0);
   if (t1 <= t0) return vec3(0.0);
-  float mu = dot(rd, uSunDir);
+  float mu = dot(rd, L);
   float pR = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
   float g = 0.76;
   float pM = 3.0 / (8.0 * PI) * ((1.0 - g * g) * (1.0 + mu * mu)) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
@@ -139,14 +140,16 @@ vec3 sky(vec3 ro, vec3 rd, out vec3 trans, float tHit) {
     float f = (float(i) + 1.0) / 16.0; float tn = f * f * (t1 - t0); float dt = tn - prev;
     vec3 p = ro + rd * (t0 + prev + dt * 0.5); prev = tn;
     vec3 d = airDens(length(p) - RE) * dt;
-    vec3 T = exp(-airExt(od + 0.5 * d + sunOD(p))) * planetShadow(p);
+    vec3 T = exp(-airExt(od + 0.5 * d + sunODL(p, LR))) * planetShadowL(p, LR);
     sumR += T * d.x; sumM += T * d.y; sumS += exp(-airExt(od + 0.5 * d)) * d.x; od += d;
   }
   trans = exp(-airExt(od));
   // second-order light: a soft blue fill that keeps the zenith blue at twilight
-  return uSunI * (sumR * BR * pR + sumM * BM * uHaze * pM * uHazeTint + sumS * BR * uMS / (4.0 * PI));
+  return I * (sumR * BR * pR + sumM * BM * uHaze * pM * uHazeTint + sumS * BR * msv / (4.0 * PI));
 }
+vec3 sky(vec3 ro, vec3 rd, out vec3 trans, float tHit) { return skyL(ro, rd, uSunDir, uSunR, uSunI, uMS, trans, tHit); }
 
+vec4 moonHalo(vec3 rd);                       // the Moon's 22 degree ring in thin ice cloud: (light to add, factor for the glare), (0, 0, 0, 1) when off (js/phenomena/moon.js)
 float satCover(vec2 xz);                       // defined with the world lookups below
 vec2 windAt(vec2 xz, sampler2D tex);           // defined with the world lookups below
 
@@ -251,7 +254,7 @@ vec2 shellSpan(vec3 ro, vec3 rd, float base, float top, float tMax) {
 
 vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, vec3 bg, float jit, float lay) {
   gLay = lay;
-  float thick = A.y - A.x; float mu = dot(rd, uSunDir);
+  float thick = A.y - A.x; float mu = dot(rd, uKeyDir);
   float ph = mix(hg(mu, 0.75), hg(mu, -0.25), 0.3) * 4.0 * PI;
   float dtBase = thick / float(uSteps) * 2.5;
   float dtCap = max((span.y - span.x) / float(uSteps) * 4.0, dtBase * 0.25);
@@ -270,7 +273,7 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
     if (fineLeft > 0) { if (d > 0.002) fineLeft = fineN; else fineLeft -= 1; }
     if (d > 0.002) {
       float od = 0.0; float ls = thick * 0.07; vec3 lp = p;
-      for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uSunDir * ls; od += cloudD(lp, A, B, W, 1) * ls; ls *= 1.7; }
+      for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uKeyDir * ls; od += cloudD(lp, A, B, W, 1) * ls; ls *= 1.7; }
       od *= A.w;
       float beer = exp(-od); float soft = exp(-od * 0.22) * 0.55;
       vec3 S = sunC * (beer * ph + soft) * uGain;
@@ -313,8 +316,9 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   float wf = 1.0 - smoothstep(0.02, 0.2, t * uPix / uCw.z);
   if (wf > 0.0) a *= 1.0 - wf * 0.55 * abs(2.0 * fbm2(q * 9.0 + warp) - 1.0) * (1.0 - a * 0.5);
   a *= 1.0 - smoothstep(0.7 * uFar, 1.6 * uFar, t);
-  float mu = dot(rd, uSunDir);
+  float mu = dot(rd, uKeyDir);
   vec3 S = uSunC * (0.22 + hg(mu, 0.6) * 5.0) * uGain + uAmbTop * 0.7;
+  vec4 mh = moonHalo(rd); S = S * mh.w + mh.rgb;
   vec3 fog = exp(-t * uFogK * 0.35);
   S = S * fog + bg * (1.0 - fog);
   return vec4(S * a, 1.0 - a);
@@ -435,10 +439,10 @@ float groundTrace(vec3 rd, float jit, out float isSea) {
   return tSea;
 }
 float cloudShadow(vec3 pl) {
-  if (uL0a.z < 0.003 || uSunDir.y < 0.03) return 1.0;
-  float hm = mix(uL0a.x, uL0a.y, 0.3); float k = (hm - pl.y) / uSunDir.y;
+  if (uL0a.z < 0.003 || uKeyDir.y < 0.03) return 1.0;
+  float hm = mix(uL0a.x, uL0a.y, 0.3); float k = (hm - pl.y) / uKeyDir.y;
   if (k < 0.0) return 1.0;
-  vec3 q = pl + uSunDir * k; gLay = 0.0;
+  vec3 q = pl + uKeyDir * k; gLay = 0.0;
   float d = cloudD(toPlanet(q.xz, hm), uL0a, uL0b, uL0w, 1);
   return mix(1.0, exp(-d * uL0a.w * (uL0a.y - uL0a.x) * 0.3), 0.85);
 }
@@ -464,13 +468,13 @@ vec3 landColor(vec3 pl, float t) {
   c = mix(c, vec3(0.20, 0.20, 0.21) * (0.7 + 0.6 * hash12(blk)), urban * (0.55 + 0.35 * step(0.35, hash12(blk + 7.0))));
   c *= (0.72 + 0.56 * noise(vec3(w * 2.6, 2.0))) * (0.86 + 0.28 * noise(vec3(w * 31.0, 8.0)));      // fields and scrub, so the land is not one flat colour
   float sh = cloudShadow(pl);
-  vec3 col = c * 1.2 * (uSun0 * max(dot(n, uSunDir), 0.0) * sh * 0.32 + uAmbTop * (0.55 + 0.45 * n.y));
+  vec3 col = c * 1.2 * (uSun0 * max(dot(n, uKeyDir), 0.0) * sh * 0.32 + uAmbTop * (0.55 + 0.45 * n.y));
   col += vec3(1.0, 0.72, 0.38) * 0.0035 * urban * uNight * step(0.82, hash12(floor(w * 46.0)));
   float outside = smoothstep(0.7 * uTerr.x, uTerr.x, max(abs(w.x), abs(w.y)));
   if (outside > 0.0 && uWorldP.z > 0.5) {                          // far from the place: the real Earth, lit by the sun
     vec3 wc = pow(worldTex(pl.xz), vec3(2.2)) * (0.86 + 0.28 * noise(vec3(w * 0.45, 5.0)));
     float yy = sqrt(max(RE * RE - dot(pl.xz, pl.xz), 1.0)); vec3 uu = normalize(vec3(pl.x, yy, pl.z));
-    vec3 wl = wc * 1.2 * (uSun0 * max(dot(uu, uSunDir), 0.0) * sh * 0.32 + uAmbTop * 0.7);
+    vec3 wl = wc * 1.2 * (uSun0 * max(dot(uu, uKeyDir), 0.0) * sh * 0.32 + uAmbTop * 0.7);
     col = mix(col, wl, outside);
   }
   return col;
@@ -493,12 +497,12 @@ vec3 seaColor(vec3 pl, vec3 rd, float t) {
   vec3 skyR = mix(uSkyHor, uSkyZen, pow(r.y, 0.45));
   skyR = mix(skyR, (uAmbTop + uAmbBot) * 0.7, over * 0.75);
   float sh = cloudShadow(pl);
-  float up = max(uSunDir.y, 0.0);
+  float up = max(uKeyDir.y, 0.0);
   vec3 deep = mix(vec3(0.004, 0.035, 0.07), vec3(0.03, 0.13, 0.12), smoothstep(0.2, 0.5, m));  // turquoise in the shallows
   vec3 body = deep * (uSun0 * up * sh * 0.5 + uAmbTop * 1.2);
   vec3 col = mix(body, skyR, fres);
-  float sp = pow(max(dot(r, uSunDir), 0.0), mix(900.0, 28.0, rough));
-  col += uSun0 * sp * mix(9.0, 0.5, rough) * sh * step(0.0, uSunDir.y);
+  float sp = pow(max(dot(r, uKeyDir), 0.0), mix(900.0, 28.0, rough));
+  col += uSun0 * sp * mix(9.0, 0.5, rough) * sh * step(0.0, uKeyDir.y);
   // foam: breakers running in to the shore, and whitecaps in strong wind
   float surf = smoothstep(0.30, 0.47, m) * smoothstep(0.52, 0.47, m);
   float band = smoothstep(0.86, 0.99, sin(m * 190.0 - uSea.y * 0.9 + noise(vec3(w * 2.2, 0.0)) * 9.0) * 0.5 + 0.5);
@@ -530,8 +534,8 @@ float rainCell(vec2 xz) {                                         // 0..1: is pr
 float sunReach(vec3 pl) {
   float r = 1.0;
   if (uL0a.z > 0.003) {
-    float sy = max(uSunDir.y, 0.05); float k0 = max((uL0a.x - pl.y) / sy, 0.0); float ds = (uL0a.y - uL0a.x) / sy / 6.0; float od = 0.0; gLay = 0.0;
-    for (int i = 0; i < 6; i++) { vec3 q = pl + uSunDir * (k0 + (float(i) + 0.5) * ds); od += cloudD(toPlanet(q.xz, q.y), uL0a, uL0b, uL0w, 1) * ds; }
+    float sy = max(uKeyDir.y, 0.05); float k0 = max((uL0a.x - pl.y) / sy, 0.0); float ds = (uL0a.y - uL0a.x) / sy / 6.0; float od = 0.0; gLay = 0.0;
+    for (int i = 0; i < 6; i++) { vec3 q = pl + uKeyDir * (k0 + (float(i) + 0.5) * ds); od += cloudD(toPlanet(q.xz, q.y), uL0a, uL0b, uL0w, 1) * ds; }
     r *= exp(-od * uL0a.w * 0.5);
   }
   return r * (1.0 - 0.75 * uL1a.z) * (1.0 - 0.25 * uC.y);
@@ -567,13 +571,13 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   if (od <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   float snowy = uPrecip.x > 1.5 ? (uPrecip.x > 2.5 ? 0.5 : 1.0) : 0.0;
   float a = 1.0 - exp(-od * uBeta);                                  // uBeta: extinction per km from the drop-size mix (research/rain)
-  float mu = dot(rd, uSunDir);
+  float mu = dot(rd, uKeyDir);
   // Sunlight on the drops: Mie sums for 0.5-2 mm drops (research/rain/05) put half the light in the first 3 degrees and then a lobe that falls
   // from 16x the average at 5 degrees to 2.4x at 40 and almost nothing sideways (0.03x at 90). Snow keeps a broad lobe (grains scatter more evenly).
   float thd = acos(clamp(mu, -1.0, 1.0)) * 180.0 / PI;
   float lobeRain = 0.04 + 20.0 * exp(-pow(thd / 22.0, 1.4));
   float lobe = mix(lobeRain, 1.0 + 3.0 * exp(-thd / 40.0), snowy);
-  float tc = tw / od; float reach = uSunDir.y > 0.0 ? sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc)) : 0.0;    // does sunlight reach the middle of the rain along this ray?
+  float tc = tw / od; float reach = uKeyDir.y > 0.0 ? sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc)) : 0.0;    // does sunlight reach the middle of the rain along this ray?
   vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.04 * lobe * reach;
   vec3 fog = exp(-(tw / od) * uFogK);
   S = S * fog + bg * (1.0 - fog);
@@ -708,13 +712,19 @@ void main() {
       gcol = landColor(pl, tG);
     }
   }
-  vec3 trans;
-  vec3 bg = sky(ro, rd, trans, tG);
+  vec3 trans = vec3(1.0);
+  // The Moon lights the sky when the Sun is down: uMoon.w is its share (0 by day: then the line below is the old single call, unchanged).
+  // With the Sun below -8 degrees uMoon.w is 1 and the Sun's call, which would return black, is skipped.
+  float wmn = uMoon.w;
+  vec3 bg = vec3(0.0);
+  if (wmn < 0.999) bg = sky(ro, rd, trans, tG) * (1.0 - wmn);
+  if (wmn > 0.001) { vec3 t2; bg += skyL(ro, rd, uMoonDir, uMoonDir, 1.0, uMoonMS, t2, tG) * uMoonCol * wmn; trans = t2; }
   if (tG > 0.0) bg += gcol * trans;
   else {
     bg += trans * uSunI * 60.0 * smoothstep(0.99996, 0.99999, mu);
-    bg += trans * stars(rd) * uNight * 0.012;
-    bg += trans * starMap(rd) * uNight * 0.9 * uStarsOn;
+    float tSt = 0.13 * uMoonE.z;                                       // the Moon hides the faint stars (uMoonE.z: magnitudes lost; 0 without a Moon)
+    bg += trans * stars(rd) * uNight * 0.012 * exp(-0.9 * uMoonE.z);
+    bg += trans * max(starMap(rd) - tSt, 0.0) / (1.0 - tSt) * uNight * 0.9 * uStarsOn;
     bg += uNight * vec3(0.00016, 0.00026, 0.00060) * (0.6 + 0.4 * (1.0 - max(rd.y, 0.0)));
   }
   float tMax = tG > 0.0 ? tG : 1.0e9;

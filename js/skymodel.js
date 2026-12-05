@@ -28,6 +28,7 @@
   };
   GC.LOW_TYPES = LOW;
 
+  function sstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   function pct(x) { return Math.round(x * 100) + '%'; }
   function km(x) { return (x < 1 ? Math.round(x * 1000) + ' m' : x.toFixed(1) + ' km'); }
   function seedFrom(place, utcMs, shuffle) {
@@ -207,7 +208,7 @@
     if (wx.precip > 0.1 || storm) R.push({ icon: storm ? '⛈️' : '🌧️', head: storm ? 'Storm' : 'Rain', text: wx.precip.toFixed(1) + ' mm in the hour' + (storm ? ', thunderstorm reported. Lightning flickers while the time lapse plays. Rotation inside a storm, wall clouds and tornado funnels are not in the data and are not drawn.' : '.') });
     if (pKind) R.push({ icon: pKind === 2 ? '🌨️' : '🌧️', head: ['', 'Rain', 'Snow', 'Sleet'][pKind] + ' is drawn', text: 'Why this kind: ' + pWhy + '. It falls under ' + (pShare >= 1 ? 'the whole layer' : 'the thicker parts of the cloud') + ', slanted by the wind.' });
     // Each natural phenomenon (rainbow, ...) is its own file in js/phenomena/. They add reading lines now and uniforms every frame.
-    var phCtx = { R: R, wx: wx, place: place, ov: ov, sp: sp, code: code, Rr: Rr, pKind: pKind, showers: showers, storm: storm, covLow: covLow, covMid: covMid, covHigh: covHigh, hz: hz, lowBase: lowBase, rnd: rnd, clamp: clamp, pct: pct };
+    var phCtx = { ms: utcMs, highKey: highKey, R: R, wx: wx, place: place, ov: ov, sp: sp, code: code, Rr: Rr, pKind: pKind, showers: showers, storm: storm, covLow: covLow, covMid: covMid, covHigh: covHigh, hz: hz, lowBase: lowBase, rnd: rnd, clamp: clamp, pct: pct };
     var phState = GC.Phenomena.prepare(phCtx);
     if (cmix > 0) R.push({ icon: '🪶', head: 'High mix', text: 'Patches of small ripples (cirrocumulus) sit among the cirrus streaks.' });
     if (ov.feature) R.push({ icon: '🌪️', head: 'Made-up: ' + ({ tornado: 'tornado', waterspout: 'waterspout', microburst: 'microburst' })[ov.feature.kind], text: 'Placed by hand from the Weather maker. No weather feed reports these, so this one is drawn from how they are described, not from data.' });
@@ -225,6 +226,7 @@
       summary: { low: covLow, mid: midOn ? covMid : 0, high: covHigh, lowBase: lowBase, lowTop: lowTop, midBase: midBase, highH: highH, haze: hz, windS: wLow.s, windD: ((wLow.d % 360) + 360) % 360 }
     };
 
+    var moonSky = null;
     model.at = function (simT, camAlt) {
       var ms = utcMs + simT * 1000, p = GC.Sun.pos(ms, place.lat, place.lon), s = GC.Sun.dir(p), f = simT / 3600;
       var cl = ov.low != null ? covLow : clamp(covLow + (nxt.low - wx.low) * f, 0, 1);
@@ -232,13 +234,36 @@
       cm = Math.min(cm, midCap);
       var ch = ov.high != null ? covHigh : clamp(covHigh + (nxt.high - wx.high) * f, 0, 1);
       var grey = function (c, k) { var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return c.map(function (v) { return v + (l - v) * k; }); };
-      var sun0 = grey(GC.Atmo.sunAt((lowBase + Math.min(lowTop, lowBase + 2)) / 2, s, hz), 0.6 * cl * cl).map(function (v) { return v * (1 - 0.45 * cm) * (1 - 0.25 * ch); });
-      var sun1 = GC.Atmo.sunAt(midBase, s, hz).map(function (v) { return v * (1 - 0.25 * ch); });
-      var sunC = GC.Atmo.sunAt(highH, s, hz);
-      var amb = GC.Atmo.ambient(1.0, s, hz, tint);
+      // The light that reaches each layer comes from the Sun, or, once the Sun is well down, from the Moon (js/moon.js, js/phenomena/moon.js).
+      // lights(dir, k) is the old Sun code with the light's direction and a colour/strength factor k ([1, 1, 1] for the Sun: the same numbers as before).
+      var mn = GC.Moon.pos(ms, place.lat, place.lon), wm = (1 - sstep(-8, -5, p.el)) * sstep(-1.5, 3, mn.el);        // wm: the Moon's share of the light, 0 by day
+      var lights = function (d, k) {
+        return {
+          sun0: grey(GC.Atmo.sunAt((lowBase + Math.min(lowTop, lowBase + 2)) / 2, d, hz), 0.6 * cl * cl).map(function (v, i) { return v * (1 - 0.45 * cm) * (1 - 0.25 * ch) * k[i]; }),
+          sun1: GC.Atmo.sunAt(midBase, d, hz).map(function (v, i) { return v * (1 - 0.25 * ch) * k[i]; }),
+          sunC: GC.Atmo.sunAt(highH, d, hz).map(function (v, i) { return v * k[i]; }),
+          amb: GC.Atmo.ambient(1.0, d, hz, tint).map(function (v, i) { return v * k[i]; })
+        };
+      };
+      var LS = wm < 0.999 ? lights(s, [1, 1, 1]) : { sun0: [0, 0, 0], sun1: [0, 0, 0], sunC: [0, 0, 0], amb: [0, 0, 0] }, keyDir = s, LM = null;
+      if (wm > 0) {
+        var mk = GC.Moon.GAIN * mn.irr; LM = lights(mn.dir, [mk * GC.Moon.TINT[0], mk * GC.Moon.TINT[1], mk * GC.Moon.TINT[2]]);
+        var mix = function (a, b) { return a.map(function (v, i) { return v * (1 - wm) + b[i] * wm; }); };
+        var lumK = function (c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+        var wS = (1 - wm) * lumK(LS.sunC), wM = wm * lumK(LM.sunC), wT = wS + wM;     // the key light's direction: the two directions weighted by how much light each gives
+        if (wT > 0) { var kx = (s[0] * wS + mn.dir[0] * wM) / wT, ky = (s[1] * wS + mn.dir[1] * wM) / wT, kz = (s[2] * wS + mn.dir[2] * wM) / wT, kl = Math.sqrt(kx * kx + ky * ky + kz * kz) || 1; keyDir = [kx / kl, ky / kl, kz / kl]; }
+        LS = { sun0: mix(LS.sun0, LM.sun0), sun1: mix(LS.sun1, LM.sun1), sunC: mix(LS.sunC, LM.sunC), amb: mix(LS.amb, LM.amb) };
+      }
+      var sun0 = LS.sun0, sun1 = LS.sun1, sunC = LS.sunC, amb = LS.amb;
       var night = clamp((-4 - p.el) / 10, 0, 1);
-      var hor = [0, 0, 0];
-      for (var hk = 0; hk < 4; hk++) { var ha = hk * Math.PI / 2 + 0.6, hc = GC.Atmo.sky(0.002, [Math.sin(ha) * 0.9945, 0.1045, -Math.cos(ha) * 0.9945], s, hz, tint); hor[0] += hc[0] / 4; hor[1] += hc[1] / 4; hor[2] += hc[2] / 4; }
+      // sky colours for water reflections: the Sun's, and the Moon's (cached per minute: the Moon moves a quarter of a degree a minute)
+      var horOf = function (d) { var h = [0, 0, 0]; for (var hk = 0; hk < 4; hk++) { var ha = hk * Math.PI / 2 + 0.6, hc = GC.Atmo.sky(0.002, [Math.sin(ha) * 0.9945, 0.1045, -Math.cos(ha) * 0.9945], d, hz, tint); h[0] += hc[0] / 4; h[1] += hc[1] / 4; h[2] += hc[2] / 4; } return h; };
+      var hor = wm < 0.999 ? horOf(s) : [0, 0, 0], skyZen = wm < 0.999 ? GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint) : [0, 0, 0];
+      if (wm > 0) {
+        var mkey = Math.floor(ms / 60000) + '|' + GC.Moon.GAIN;
+        if (!moonSky || moonSky.k !== mkey) { var kk = GC.Moon.GAIN * mn.irr; moonSky = { k: mkey, hor: horOf(mn.dir).map(function (v, i) { return v * kk * GC.Moon.TINT[i]; }), zen: GC.Atmo.sky(0.002, [0, 1, 0], mn.dir, hz, tint).map(function (v, i) { return v * kk * GC.Moon.TINT[i]; }) }; }
+        hor = hor.map(function (v, i) { return v * (1 - wm) + moonSky.hor[i] * wm; }); skyZen = skyZen.map(function (v, i) { return v * (1 - wm) + moonSky.zen[i] * wm; });
+      }
       var up = Math.max(s[1], 0);
       var overcast = 1 - 0.5 * Math.max(cl, cm * 0.7);
       var ambTop = amb.map(function (v, i) { return v * 1.15 * overcast + sun0[i] * 0.012 + [0.00022, 0.0004, 0.0008][i]; });
@@ -246,6 +271,8 @@
       var lum = function (c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
       var scene = lum(amb) + 0.035 * lum(sun0) * (0.15 + up) + 0.0012;
       var fall = Math.exp(-(camAlt || 0) / 6);
+      var exposure = clamp(0.26 / scene, 0.35, 110);
+      phCtx.moon = { mn: mn, wm: wm, keyDir: keyDir, moonC: LM && LM.sunC, ch: ch, cl: cl, cm: cm, exposure: exposure, night: night };   // for js/phenomena/moon.js
       var ph = GC.Phenomena.frame(phState, phCtx, simT);
       return {
         sunEl: p.el, sunAz: p.az, sunDir: s, sunDirR: GC.Atmo.sunR(s), sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
@@ -256,8 +283,8 @@
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
         vary: vary, cmix: cmix, ph: ph, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
-        skyZen: GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint), skyHor: hor,
-        seed: seed, evolve: simT / 900 * 0.55, exposure: clamp(0.26 / scene, 0.35, 110), night: night, rain: rain, flashy: flashy
+        skyZen: skyZen, skyHor: hor,
+        seed: seed, evolve: simT / 900 * 0.55, exposure: exposure, night: night, rain: rain, flashy: flashy
       };
     };
     return model;

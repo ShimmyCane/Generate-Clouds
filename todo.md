@@ -9,6 +9,7 @@
 - [ ] The upper-wind values arrive (the Wind line in the reading says "measured near 1.5 km").
 - [ ] Speed on iPad at Medium quality; pinch and drag with real fingers.
 - [ ] Saving a 4096 panorama on iPad (Files / Photos).
+- [ ] Moon (0.9.5): frame time on iPad at Sun -8 to -5 degrees (two sky calls); moonlight brightness (`GC.Moon.GAIN`, 150) and the halo on a phone screen; the four Moon scenes at the real date.
 
 ## Added in 0.2.0, to confirm on a real device
 - [ ] The multi-city call for "Skies right now" returns 72 rows (one request, comma-separated coordinates).

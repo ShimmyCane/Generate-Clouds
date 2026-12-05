@@ -196,15 +196,18 @@
     var ap = GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);
     if (moved) { S.place = { name: ap.name, region: ap.region, lat: ap.lat, lon: ap.lon, city: !!ap.city }; R.place = S.place; S.data = null; GC.Map.setPlace(S.place); }
     var off = S.data ? S.data.offsetSec : W.guessOffset(S.place.lon);
-    var day = (S.data ? S.data.localStr : W.msToLocal(Date.now() + off * 1000)).slice(0, 10);
+    var day = (S.data && !p.moon ? S.data.localStr : W.msToLocal(Date.now() + off * 1000)).slice(0, 10);          // a Moon scene always searches from today, not from the last scene's date
     var dayStart = W.localToMs(day + 'T00:00') - off * 1000;
     var kind = p.sun === 'day' ? 'noon' : p.sun, ms = GC.Sun.find(kind, dayStart, S.place.lat, S.place.lon) || GC.Sun.find('noon', dayStart, S.place.lat, S.place.lon);
     if (p.sun === 'day') ms -= 2.5 * 3600000;        // mid-morning light shows the shapes better than high noon
+    if (p.moon) { var mm = GC.Moon.findPreset(p, kind, dayStart, S.place.lat, S.place.lon); if (mm != null) { ms = mm; } }   // a Moon scene: the next day (within 30) with the wanted Moon (js/phenomena/moon.js)
     S.preset = p; S.ov = JSON.parse(JSON.stringify(p.ov || {})); R.setRegion(null); R.setRegion2(null); R.regionOn = 0; R.region2On = 0;
     orbitOff(); R.cam.x = 0; R.cam.z = 0;
-    R.cam.alt = p.cam.alt; R.cam.pitch = p.cam.pitch; R.cam.fov = 70;
+    R.cam.alt = p.cam.alt; R.cam.pitch = p.cam.pitch; R.cam.fov = p.cam.fov || 70;
     var sp = GC.Sun.pos(ms, S.place.lat, S.place.lon);
-    R.cam.yaw = p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
+    var mp = p.cam.toward === 'moon' ? GC.Moon.pos(ms, S.place.lat, S.place.lon) : null;       // toward 'moon': face it, and look at its height less cam.below degrees
+    if (mp) R.cam.pitch = GC.clamp(mp.el - (p.cam.below || 0), 0, 85);
+    R.cam.yaw = mp ? mp.az : p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
     setAltSlider(R.cam.alt);
     showData(W.sampleTimeline(p.wx, ms, off));
     restart(true);
