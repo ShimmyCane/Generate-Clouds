@@ -93,3 +93,6 @@
 
 ## Added in 0.9.3, to confirm on a real device
 - [ ] Crepuscular rays: check the shaft pass cost (12 steps in motion, 24 when still) on an iPad, the jitter grain in bright haze, and the look of the four scenes (`crepuscular-low` is the good one; `anticrepuscular` and `rays-smoke` are faint by design). Sharper shafts may need narrower cloud gaps.
+
+## Added in 0.9.4, to confirm on a real device
+- [ ] Twilight colours: the shadow edge is now narrow (0.3 km minimum half-width) and the sun-ray path uses the refraction-lifted sun (`uSunR`). Check on an iPad that the Earth-shadow band and the Belt of Venus (`belt-of-venus`, `twilight-red-undersides`, `afterglow-cirrus`, `purple-light-haze`) look right, that the shadow edge does not band or flicker (float precision in `planetShadow`), and that dusk presets did not get too dark. Per-layer sun colour by each cloud's own sun height (research step B) is not built.

@@ -27,6 +27,7 @@ uniform vec3 uCamR; uniform vec3 uCamU; uniform vec3 uCamF;
 uniform float uTanFov; uniform float uAspect; uniform float uAlt;
 uniform vec2 uCamXZ;             // camera, km east and south of the chosen place
 uniform vec3 uSunDir; uniform float uSunI;
+uniform vec3 uSunR;                                              // the sun direction lifted by refraction (Atmo.sunR in js/sun.js): used for the sun-ray path and the Earth's shadow only
 uniform vec3 uSun0; uniform vec3 uSun1; uniform vec3 uSunC;      // sunlight reaching each layer
 uniform vec3 uAmbTop; uniform vec3 uAmbBot;
 uniform vec3 uSkyZen; uniform vec3 uSkyHor;                      // sky colours for water reflections
@@ -110,14 +111,15 @@ vec2 sph(vec3 ro, vec3 rd, float r) {
 // ---------- the air ----------
 vec3 airDens(float h) { return vec3(exp(-max(h, 0.0) / 8.0), exp(-max(h, 0.0) / 1.2), max(0.0, 1.0 - abs(h - 25.0) / 15.0)); }
 vec3 airExt(vec3 od) { return BR * od.x + vec3(BM * uHaze * 1.15) * od.y + BO * od.z; }
-float planetShadow(vec3 p) {
-  float b = dot(p, uSunDir); if (b > 0.0) return 1.0;
+float planetShadow(vec3 p) {                    // narrow edge (the sun disc's penumbra), same numbers as shadow() in js/sun.js
+  float b = dot(p, uSunR); if (b > 0.0) return 1.0;
   float d = sqrt(max(dot(p, p) - b * b, 0.0));
-  return smoothstep(RE - 3.0, RE + 9.0, d);
+  float w = max(0.3, 0.0047 * (-b));
+  return smoothstep(RE - w, RE + w, d);
 }
 vec3 sunOD(vec3 p) {
-  vec2 ta = sph(p, uSunDir, RA); float dt = ta.y / 6.0; vec3 od = vec3(0.0);
-  for (int i = 0; i < 6; i++) { vec3 q = p + uSunDir * ((float(i) + 0.5) * dt); od += airDens(length(q) - RE) * dt; }
+  vec2 ta = sph(p, uSunR, RA); float dt = ta.y / 6.0; vec3 od = vec3(0.0);
+  for (int i = 0; i < 6; i++) { vec3 q = p + uSunR * ((float(i) + 0.5) * dt); od += airDens(length(q) - RE) * dt; }
   return od;
 }
 

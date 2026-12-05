@@ -61,10 +61,18 @@
     var m = BM * haze * 1.15;
     return [0, 1, 2].map(function (i) { return Math.exp(-(BR[i] * od[0] + m * od[1] + BO[i] * od[2])); });
   }
-  function shadow(p, s) {
+  // Refraction lifts the sun as the air sees it: the sun-ray path and the Earth's shadow use this direction, the phase functions keep the true sun.
+  // 0.5 degrees for a sun at or below the horizon, falling to none at +8 (research/twilight/03; the same numbers are in js/shader.js, uSunR).
+  Atmo.sunR = function (s) {
+    var el = deg(Math.asin(GC.clamp(s[1], -1, 1))), e = 0.5 * GC.clamp(1 - el / 8, 0, 1);
+    if (e <= 0) return s;
+    var h = Math.sqrt(s[0] * s[0] + s[2] * s[2]) || 1e-6, ne = rad(el + e), c = Math.cos(ne) / h;
+    return [s[0] * c, Math.sin(ne), s[2] * c];
+  };
+  function shadow(p, s) {                                  // s is the lifted direction. A narrow edge: the sun disc's penumbra, 0.0047 = its angular radius (tan 0.267 deg)
     var b = dot(p, s); if (b > 0) return 1;
-    var d = Math.sqrt(Math.max(dot(p, p) - b * b, 0));
-    var x = GC.clamp((d - (RE - 3)) / 12, 0, 1); return x * x * (3 - 2 * x);
+    var d = Math.sqrt(Math.max(dot(p, p) - b * b, 0)), w = Math.max(0.3, 0.0047 * -b);
+    var x = GC.clamp((d - (RE - w)) / (2 * w), 0, 1); return x * x * (3 - 2 * x);
   }
   function sunOD(p, s, n) {
     var ta = sph(p, s, RA); if (!ta) return [0, 0, 0];
@@ -77,7 +85,8 @@
   }
   // Strength of the second-order (already scattered once) light per colour, from the sun's height.
   // A table fitted to a Monte Carlo of the full air (research/air/01): blue-heavy by day, grey near the horizon, gone by -6 degrees.
-  var MST = [[-6, 0, 0, 0], [-3, 0.02, 0.006, 0.007], [0, 0.06, 0.05, 0.04], [3, 0.097, 0.09, 0.095], [8, 0.133, 0.14, 0.17], [15, 0.18, 0.196, 0.25], [25, 0.2, 0.233, 0.315], [40, 0.205, 0.24, 0.35], [60, 0.18, 0.23, 0.35]];
+  // Rows from -6 to +3 refitted in 0.9.4 (research/twilight/03) for the lifted sun and the narrow shadow edge: the old rows were far too bright in the Earth's shadow.
+  var MST = [[-6, 0, 0, 0], [-4.5, 0.0013, 0.0006, 0.0011], [-3, 0.0037, 0.0021, 0.0041], [-1.5, 0.002, 0.0055, 0.0116], [0, 0.005, 0.010, 0.030], [3, 0.04, 0.04, 0.07], [8, 0.133, 0.14, 0.17], [15, 0.18, 0.196, 0.25], [25, 0.2, 0.233, 0.315], [40, 0.205, 0.24, 0.35], [60, 0.18, 0.23, 0.35]];
   Atmo.ms = function (s) {
     var el = deg(Math.asin(GC.clamp(s[1], -1, 1))), i = 0;
     if (el <= MST[0][0]) return [0, 0, 0];
@@ -88,7 +97,7 @@
   };
   // Colour of direct sunlight at a height (km), relative to the sun above the air.
   Atmo.sunAt = function (altKm, s, haze) {
-    var p = [0, RE + altKm, 0], T = trans(sunOD(p, s, 24), haze), sh = shadow(p, s);
+    var p = [0, RE + altKm, 0], sr = Atmo.sunR(s), T = trans(sunOD(p, sr, 24), haze), sh = shadow(p, sr);
     return [T[0] * sh * Atmo.SUN_I, T[1] * sh * Atmo.SUN_I, T[2] * sh * Atmo.SUN_I];
   };
   // Sky light arriving from one direction, seen from a height (km).
@@ -99,12 +108,12 @@
     if (t1 <= t0) return [0, 0, 0];
     var mu = dot(rd, s), pR = 3 / (16 * Math.PI) * (1 + mu * mu), g = 0.76;
     var pM = 3 / (8 * Math.PI) * ((1 - g * g) * (1 + mu * mu)) / ((2 + g * g) * Math.pow(1 + g * g - 2 * g * mu, 1.5));
-    var od = [0, 0, 0], sR = [0, 0, 0], sM = [0, 0, 0], sS = [0, 0, 0], prev = 0, N = 16, ms = Atmo.ms(s);
+    var od = [0, 0, 0], sR = [0, 0, 0], sM = [0, 0, 0], sS = [0, 0, 0], prev = 0, N = 16, ms = Atmo.ms(s), sr = Atmo.sunR(s);
     for (var i = 0; i < N; i++) {
       var f = (i + 1) / N, tn = f * f * (t1 - t0), dt = tn - prev, tm = t0 + prev + dt * 0.5; prev = tn;
       var p = [ro[0] + rd[0] * tm, ro[1] + rd[1] * tm, ro[2] + rd[2] * tm];
-      var d = dens(Math.sqrt(dot(p, p)) - RE), so = sunOD(p, s, 6);
-      var T = trans([od[0] + 0.5 * d[0] * dt + so[0], od[1] + 0.5 * d[1] * dt + so[1], od[2] + 0.5 * d[2] * dt + so[2]], haze), sh = shadow(p, s);
+      var d = dens(Math.sqrt(dot(p, p)) - RE), so = sunOD(p, sr, 6);
+      var T = trans([od[0] + 0.5 * d[0] * dt + so[0], od[1] + 0.5 * d[1] * dt + so[1], od[2] + 0.5 * d[2] * dt + so[2]], haze), sh = shadow(p, sr);
       var Tv = trans([od[0] + 0.5 * d[0] * dt, od[1] + 0.5 * d[1] * dt, od[2] + 0.5 * d[2] * dt], haze);
       for (var k = 0; k < 3; k++) { sR[k] += T[k] * d[0] * dt * sh; sM[k] += T[k] * d[1] * dt * sh; sS[k] += Tv[k] * d[0] * dt; }
       od[0] += d[0] * dt; od[1] += d[1] * dt; od[2] += d[2] * dt;
