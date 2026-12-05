@@ -45,9 +45,9 @@
       uHaze: { value: 1 }, uHazeTint: v3(), uFogK: v3(),
       uL0a: v4(), uL0b: v4(), uL0w: v4(), uL1a: v4(), uL1b: v4(), uL1w: v4(), uC: v4(), uCw: v4(),
       uSeed: v3(), uEvolve: { value: 0 }, uExposure: { value: 1 }, uNight: { value: 0 }, uRain: { value: 0 },
-      uFlash: { value: 0 }, uFlashPos: { value: new THREE.Vector2() }, uGain: { value: 0.32 },
+      uGain: { value: 0.32 },
       uSteps: { value: 44 }, uLSteps: { value: 4 }, uMS: v3(), uPix: { value: 0.002 }, uFar: { value: 260 }, uFineK: { value: 0.5 },
-      uTerrain: { value: null }, uRegion: { value: null }, uCamXZ: { value: new THREE.Vector2() }, uSkyZen: v3(), uSkyHor: v3(), uBoltSeed: { value: 1 },
+      uTerrain: { value: null }, uRegion: { value: null }, uCamXZ: { value: new THREE.Vector2() }, uSkyZen: v3(), uSkyHor: v3(),
       uTerr: v4(), uCity: { value: new THREE.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new THREE.Vector2(0, 1) },
       uCmix: { value: 0 }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
@@ -258,7 +258,6 @@
     if (ft) { U.uFeat.value.set(ft.x - R.cam.x, ft.z - R.cam.z, ft.kind === 'microburst' ? 2 : 1, ft.strength || 1); U.uFeatB.value.set(F.L0a[0], ft.seed || 1, ft.ground || 0, ft.sea ? 1 : 0); }
     else U.uFeat.value.set(0, 0, 0, 0);
   };
-  R.flash = function (amount, x, z, seed) { if (seed != null) U.uBoltSeed.value = seed; U.uFlash.value = amount; U.uFlashPos.value.set(x - R.cam.x, z - R.cam.z); };
 
   R.render = function () {
     if (!R.ok || R.busy) return;

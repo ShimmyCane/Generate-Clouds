@@ -770,12 +770,6 @@
       S.dirty = true;
       acc += dt * 1000; accN++;
       if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; }
-      if (S.frame && S.frame.flashy && S.flash < 0.05 && Math.random() < 0.012) {
-        var ft = R.feature, cx = ft ? ft.x : O.on ? O.fx : R.cam.x, cz = ft ? ft.z : O.on ? O.fz : R.cam.z, spread = ft ? 14 : 44;
-        var bx = cx + (Math.random() - 0.5) * spread, bz = cz + (Math.random() - 0.5) * spread, km = Math.hypot(bx - R.cam.x, bz - R.cam.z, R.cam.alt);
-        S.flash = 1.6 + Math.random() * 2; R.flash(S.flash, bx, bz, Math.random() * 90);
-        var wait = GC.Audio.thunder(km); S.thunder = { km: km, at: now + wait * 1000 }; S.bolts = (S.bolts || 0) + 1;
-      }
     }
     if (O.on && O.turning) {
       var step = dt * 360 / (+GC.settings.turn);
@@ -783,7 +777,7 @@
       if (O.turned >= 720) setTurning(false);            // twice around, then wait
       if (!S.playing) { acc += dt * 1000; accN++; if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; } }
     }
-    if (S.flash > 0.02) { S.flash *= 0.8; if (S.flash <= 0.02) S.flash = 0; R.flash(S.flash, R._fx || 0, R._fz || 0); S.dirty = true; }
+    if (GC.Lightning.step(dt, now, S, R, S.playing)) S.dirty = true;       // flashes: rate rule, light curve, thunder (js/phenomena/lightning.js)
     if (!S.dirty) {
       // Nothing is moving: after a short pause, redraw the still view sharp, one strip per frame.
       if (S.playing || S.sharp) return;
@@ -823,16 +817,13 @@
     $('clock').textContent = fmtDur(S.simT) + ' of ' + fmtDur(spanSec()) + ' · ' + localAt(S.simT).slice(11, 16);
     $('speedLabel').textContent = rateText(rate());
     $('altLabel').textContent = altText(R.cam.alt);
-    var th = S.thunder && performance.now() < S.thunder.at + 1500 ? ' · ⚡ ' + S.thunder.km.toFixed(0) + ' km away, thunder ' + (performance.now() < S.thunder.at ? 'in ' + Math.ceil((S.thunder.at - performance.now()) / 1000) + ' s' : 'now') : '';
+    var th = GC.Lightning.pill(performance.now());
     var f = S.frame; if (!f) return;
     var where = O.on ? 'Orbiting · ' + Math.round(O.D) + ' km out · ' : S.onGround ? 'On the ground · ' : '';
     $('hud').textContent = where + 'Looking ' + GC.compass(R.cam.yaw) + ', ' + Math.abs(Math.round(R.cam.pitch)) + '° ' + (R.cam.pitch >= 0 ? 'up' : 'down') +
       ' · Sun ' + GC.compass(f.sunAz) + ' ' + Math.round(f.sunEl) + '°' + (R.cam.fov < 60 ? ' · zoom ' + (70 / R.cam.fov).toFixed(1) + '×' : '') +
       (S.sharp ? ' · sharp' : R.fineOn ? ' · sharpening ' + Math.round(R.fineProgress() * 100) + '%' : '') + th;
   }
-  // keep R.flash position between frames
-  var _flash = R.flash; R.flash = function (a, x, z) { R._fx = x; R._fz = z; _flash(a, x, z); };
-
   GC.debug = function () {
     var tl = S.data && S.data.tl;
     return { version: GC.VERSION, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
@@ -841,7 +832,7 @@
       cam: { yaw: R.cam.yaw, pitch: R.cam.pitch, fov: R.cam.fov, alt: R.cam.alt }, orbit: { on: O.on, turning: O.turning, turned: O.turned, D: O.D, phi: O.phi, th: O.th, fx: O.fx, fz: O.fz, hF: O.hF, yawOff: O.yawOff, pitchOff: O.pitchOff },
       camXZ: [R.cam.x, R.cam.z], world: R.worldOn, fineMap: R.fineSpan, region2: R.region2On, region: R.regionOn, marine: !!(tl && tl.hours[0].wx.marine), sea: S.frame && S.frame.sea,
       relief: R.exag, bar: !+GC.settings.bar ? 'hidden' : 'shown', spot: S.spot, terrain: { source: GC.Terrain.source, max: GC.Terrain.max },
-      precip: S.model && S.model.precipKind, vary: S.model && S.model.vary, feature: S.ov.feature || null, bolts: S.bolts || 0, favs: favs.length, mapPin: GC.Map.pin, mapTiles: GC.Map.tilesOk,
+      precip: S.model && S.model.precipKind, vary: S.model && S.model.vary, feature: S.ov.feature || null, bolts: S.bolts || 0, flash: GC.Lightning.info(), favs: favs.length, mapPin: GC.Map.pin, mapTiles: GC.Map.tilesOk,
       onGround: !!S.onGround, gesture: S.model ? gestureMode() : null, inCloud: S.model ? inCloudBand() : null, pick: S.pick,
       mapColours: !!R.osmOn, sat: !!R.satOn, satW: R.satW, wind: !!R.windOn, windW: R.windW, stars: !!R.starsOn, figures: +GC.settings.figures, clouds: R.cloudsOn, clock: S.clock, sound: GC.Audio.ready(),
       frames: R.frames, scale: R.scale, ok: R.ok, sharp: !!S.sharp, fine: R.fineProgress(), now: S.now && { source: S.now.source, groups: S.now.groups.map(function (g) { return [g.id, g.cities.length]; }) },

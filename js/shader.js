@@ -37,7 +37,7 @@ uniform vec4 uL1a; uniform vec4 uL1b; uniform vec4 uL1w;         // mid layer
 uniform vec4 uC; uniform vec4 uCw;                               // high layer
 uniform vec3 uSeed; uniform float uEvolve;
 uniform float uExposure; uniform float uNight; uniform float uRain;
-uniform float uFlash; uniform vec2 uFlashPos; uniform float uGain; uniform float uBoltSeed;
+uniform float uGain;                                             // (lightning's uniforms are declared by js/phenomena/lightning.js)
 uniform float uPix; uniform float uFar; uniform float uFineK;    // size of one pixel (radians); how far clouds are drawn (km)
 uniform int uSteps; uniform int uLSteps; uniform vec3 uMS;
 uniform vec4 uTerr;              // half-width of the terrain map km, highest point km, snow line km, dryness 0..1
@@ -252,6 +252,7 @@ vec2 shellSpan(vec3 ro, vec3 rd, float base, float top, float tMax) {
   return vec2(t0, t1);
 }
 
+vec3 flashGlow(vec2 xz, float h, float hn);      // light a lightning flash adds to cloud (defined in js/phenomena/lightning.js)
 vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, vec3 bg, float jit, float lay) {
   gLay = lay;
   float thick = A.y - A.x; float mu = dot(rd, uKeyDir);
@@ -279,7 +280,7 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
       vec3 S = sunC * (beer * ph + soft) * uGain;
       S += mix(uAmbBot, uAmbTop, hn) * (0.45 + 0.55 * hn);
       S *= mix(1.0, 0.55 + 0.45 * hn, uRain);
-      vec2 fd = p.xz - uFlashPos; S += uFlash * vec3(0.75, 0.85, 1.0) * exp(-dot(fd, fd) / 30.0) * 0.2 / max(uExposure, 0.3);
+      S += flashGlow(p.xz, length(p) - RE, hn);                   // a lightning flash lights the cloud from inside, as a ratio of its own ambient light
       vec3 fog = exp(-t * uFogK);
       S = S * fog + bg * (1.0 - fog);
       float sT = exp(-d * A.w * dt);
@@ -631,22 +632,6 @@ vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
   }
   return vec4(L, T);
 }
-// A lightning bolt from the cloud base to the ground at the flash position.
-vec3 bolt(vec3 rd, float tMax) {
-  vec2 d2 = rd.xz; float a = dot(d2, d2);
-  if (a < 1.0e-6) return vec3(0.0);
-  float tb = dot(uFlashPos, d2) / a;
-  if (tb <= 0.0 || tb > tMax) return vec3(0.0);
-  vec3 pl = vec3(rd.x * tb, uAlt + rd.y * tb, rd.z * tb); float h = hsOf(pl);
-  float u = h / (uL0a.x + 0.3);
-  if (u < 0.0 || u > 1.0) return vec3(0.0);
-  vec2 off = (vec2(noise(vec3(u * 7.0, uBoltSeed, 1.0)), noise(vec3(u * 7.0, uBoltSeed, 6.0))) - 0.5) * 0.45 * u
-           + (vec2(noise(vec3(u * 31.0, uBoltSeed, 2.0)), noise(vec3(u * 31.0, uBoltSeed, 9.0))) - 0.5) * 0.1;
-  float dist = length(pl.xz - (uFlashPos + off));
-  float wdt = 0.004 + tb * uPix * 1.2;
-  float glow = exp(-dist * dist / (wdt * wdt)) + 0.05 * exp(-dist * dist / (wdt * wdt * 40.0));
-  return vec3(0.8, 0.86, 1.0) * glow * uFlash * 5.0 / max(uExposure, 0.3);
-}
 // Drops and flakes close to the lens.
 float nearDrops(vec2 sp) {
   float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5);       // slant at the lens follows each gust
@@ -730,11 +715,10 @@ void main() {
   float tMax = tG > 0.0 ? tG : 1.0e9;
   //@PH_SKY
 
-  // weather under the cloud base: rain or snow, a funnel or microburst, a bolt
+  // weather under the cloud base: rain or snow, a funnel or microburst (the lightning bolt is added at the hook below)
   vec3 ucol = vec3(0.0); float utr = 1.0;
   if (uFeat.z > 0.5) { vec4 f = feature(rd, tMax, bg, jit); ucol += utr * f.rgb; utr *= f.a; }
   if (uPrecip.x > 0.5 && uPrecip.y > 0.0) { vec4 pv = precipVeil(rd, tMax, bg, jit); ucol += utr * pv.rgb; utr *= pv.a; }
-  if (uFlash > 0.05) ucol += bolt(rd, tMax);
   //@PH_UNDER
 
   vec2 s0 = uL0a.z > 0.003 ? shellSpan(ro, rd, uL0a.x, uL0a.y, tMax) : vec2(1.0e9, -1.0e9);

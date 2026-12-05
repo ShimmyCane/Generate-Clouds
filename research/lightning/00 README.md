@@ -1,6 +1,6 @@
 # Lightning and thunder: research folder (2026-12-04)
 
-Why: the page already flashes and rumbles (`flashy` in `js/skymodel.js`, `bolt()` and the cloud glow in `js/shader.js`, the flash loop in `js/app.js`, `A.thunder` in `js/audio.js`). Every number in it was chosen by eye. This folder measures those rules against the physics, fits simple replacements, and writes the fixes down so they can be built one at a time. Nothing in `js/` was changed in this phase.
+Why: the page already flashes and rumbles (`flashy` in `js/skymodel.js`, `bolt()` and the cloud glow in `js/shader.js`, the flash loop in `js/app.js`, `A.thunder` in `js/audio.js`). Every number in it was chosen by eye. This folder measures those rules against the physics, fits simple replacements, and writes the fixes down so they can be built one at a time. Nothing in `js/` was changed in this phase (the build is in `04 built.md`).
 
 | File | Content |
 |---|---|
@@ -17,3 +17,6 @@ Why: the page already flashes and rumbles (`flashy` in `js/skymodel.js`, `bolt()
 6. The glow added to cloud is a fixed amount, so a flash is as bright by day as by night. Physically it should be a ratio to the ambient light: invisible at noon, dramatic at night.
 
 Sources are standard references quoted from memory in this session (the sandbox could not check them online): Uman, *The Lightning Discharge*; Rakov and Uman, *Lightning: Physics and Effects*; Prentice and Mackerras 1977 (IC:CG by latitude); Price and Rind 1992 (flash rate against cloud-top height); Zipser and Lutz 1994; Deierling and Petersen 2008; Romps et al. 2014 (CAPE times precipitation); Few 1970 (thunder acoustics); ISO 9613-1 (air absorption of sound); Minnaert, *Light and Colour in the Open Air*. Numbers are rounded, none is a measurement made by this project, and each one marked "check" should be verified before it is quoted outside this repo.
+
+## Built (0.9.7)
+The fixes were built in `js/phenomena/lightning.js` and `js/audio.js`: see `04 built.md` for what was built, the final constants, old against new numbers, the changes from this research (cell-local light ratio, cap 15, `lightning-distant` at 14 km) and what is not done.

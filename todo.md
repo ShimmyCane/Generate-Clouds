@@ -9,6 +9,7 @@
 - [ ] The upper-wind values arrive (the Wind line in the reading says "measured near 1.5 km").
 - [ ] Speed on iPad at Medium quality; pinch and drag with real fingers.
 - [ ] Saving a 4096 panorama on iPad (Files / Photos).
+- [ ] Lightning (0.9.7): thunder sound on a phone and an iPad after pressing play (level against distance, the crack under 4 km, the roll, nothing beyond 24 km, the status line); frame time on iPad while a near flash is on (the 47-iteration bolt loop inside the bolt's cone) and on a 10 fps device (flash length); the four `lightning-*` scenes with the time lapse playing; `LINE_GAIN` 5, the 40 and 15 lux and the cap 15 in `js/phenomena/lightning.js` against a photograph if one is at hand.
 - [ ] Moon (0.9.5): frame time on iPad at Sun -8 to -5 degrees (two sky calls); moonlight brightness (`GC.Moon.GAIN`, 150) and the halo on a phone screen; the four Moon scenes at the real date.
 
 ## Added in 0.2.0, to confirm on a real device

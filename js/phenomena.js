@@ -6,7 +6,7 @@
    A phenomenon is an object:
    {
      id: 'rainbow', name: 'Rainbow',
-     uniforms: { uBow: 'float', uBowTex: 'sampler2D', uSomething: 'vec3' },      // declared in the shader and created in the renderer for you
+     uniforms: { uBow: 'float', uBowTex: 'sampler2D', uSomething: 'vec3' },      // declared in the shader and created in the renderer for you ('vec4[48]' = an array; frame() gives a flat Float32Array)
      init: function (U, THREE) {},                                              // once, when the renderer starts: textures, initial values
      glsl: {                                                                    // pieces of the fragment shader, put at fixed hook points
        funcs: '...',   // functions: after the cloud and rain helpers, before precipVeil() and main()
@@ -37,7 +37,9 @@
   function slot(name) { return P.list.map(function (p) { return p.glsl && p.glsl[name] ? '// --- ' + p.id + ' (' + name + ') ---\n' + p.glsl[name] : ''; }).join('\n'); }
   function decls() {
     var out = [];
-    P.list.forEach(function (p) { Object.keys(p.uniforms || {}).forEach(function (n) { out.push('uniform ' + p.uniforms[n] + ' ' + n + ';   // ' + p.id); }); });
+    P.list.forEach(function (p) { Object.keys(p.uniforms || {}).forEach(function (n) {
+      var a = /^(\w+)\[(\d+)\]$/.exec(p.uniforms[n]);                 // 'vec4[48]': an array, declared as  uniform vec4 name[48];  (lightning.js)
+      out.push('uniform ' + (a ? a[1] + ' ' + n + '[' + a[2] + ']' : p.uniforms[n] + ' ' + n) + ';   // ' + p.id); }); });
     return out.join('\n');
   }
   P.assemble = function (src) {
@@ -50,7 +52,9 @@
     P.list.forEach(function (p) {
       var u = p.uniforms || {};
       Object.keys(u).forEach(function (n) {
-        var t = u[n], v = t === 'float' || t === 'int' ? 0 : t === 'vec2' ? new THREE.Vector2() : t === 'vec3' ? new THREE.Vector3() : t === 'vec4' ? new THREE.Vector4() : null;
+        var t = u[n], arr = /^vec4\[(\d+)\]$/.exec(t);
+        if (arr) { U[n] = { value: new Float32Array(4 * +arr[1]) }; return; }          // vec4 array: a flat Float32Array (4 numbers a point)
+        var v = t === 'float' || t === 'int' ? 0 : t === 'vec2' ? new THREE.Vector2() : t === 'vec3' ? new THREE.Vector3() : t === 'vec4' ? new THREE.Vector4() : null;
         U[n] = { value: v };
       });
       if (p.init) p.init(U, THREE);
@@ -62,6 +66,7 @@
       var f = ph[p.id]; if (!f) return;
       Object.keys(p.uniforms || {}).forEach(function (n) {
         var t = p.uniforms[n], v = f[n]; if (v == null || t === 'sampler2D') return;
+        if (/\[/.test(t)) { U[n].value.set(v); return; }
         if (t === 'float' || t === 'int') U[n].value = v; else U[n].value.set.apply(U[n].value, v);
       });
     });
