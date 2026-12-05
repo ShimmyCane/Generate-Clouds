@@ -9,6 +9,8 @@
 - [ ] The upper-wind values arrive (the Wind line in the reading says "measured near 1.5 km").
 - [ ] Speed on iPad at Medium quality; pinch and drag with real fingers.
 - [ ] Saving a 4096 panorama on iPad (Files / Photos).
+- [ ] Lightning (0.9.7): thunder sound on a phone and an iPad after pressing play (level against distance, the crack under 4 km, the roll, nothing beyond 24 km, the status line); frame time on iPad while a near flash is on (the 47-iteration bolt loop inside the bolt's cone) and on a 10 fps device (flash length); the four `lightning-*` scenes with the time lapse playing; `LINE_GAIN` 5, the 40 and 15 lux and the cap 15 in `js/phenomena/lightning.js` against a photograph if one is at hand.
+- [ ] Moon (0.9.5): frame time on iPad at Sun -8 to -5 degrees (two sky calls); moonlight brightness (`GC.Moon.GAIN`, 150) and the halo on a phone screen; the four Moon scenes at the real date.
 
 ## Added in 0.2.0, to confirm on a real device
 - [ ] The multi-city call for "Skies right now" returns 72 rows (one request, comma-separated coordinates).
@@ -90,3 +92,12 @@
 
 ## Added in 0.9.0, to confirm on a real device
 - [ ] Atlas samples now sit at Wailea, Maui: the real terrain and map colours (sea, beach, lava, hills) load under the clouds; the pill and the reading name the place; sample bow scenes still show a bow (the cloud layout depends on the place).
+
+## Added in 0.9.3, to confirm on a real device
+- [ ] Crepuscular rays: check the shaft pass cost (12 steps in motion, 24 when still) on an iPad, the jitter grain in bright haze, and the look of the four scenes (`crepuscular-low` is the good one; `anticrepuscular` and `rays-smoke` are faint by design). Sharper shafts may need narrower cloud gaps.
+
+## Added in 0.9.4, to confirm on a real device
+- [ ] Twilight colours: the shadow edge is now narrow (0.3 km minimum half-width) and the sun-ray path uses the refraction-lifted sun (`uSunR`). Check on an iPad that the Earth-shadow band and the Belt of Venus (`belt-of-venus`, `twilight-red-undersides`, `afterglow-cirrus`, `purple-light-haze`) look right, that the shadow edge does not band or flicker (float precision in `planetShadow`), and that dusk presets did not get too dark. Per-layer sun colour by each cloud's own sun height (research step B) is not built.
+
+## Added in 0.9.6, to confirm on a real device
+- [ ] Fog: check on an iPad the cost of the layer (one quadratic per pixel), the four scenes (`fog-valley-dawn` and `fog-bank-sea` with real elevation data; the sandbox used made-up heights), and the real forecast path: a morning with weather code 45 or a visibility under 1 km should draw fog, a calm clear night with a small dew-point spread in a valley should draw a rule fog that thins over the time lapse. The sandbox could not reach Open-Meteo. Check the exposure of fog at night and in twilight, and that the sky rebuilds once when the height map arrives.

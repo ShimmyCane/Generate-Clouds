@@ -193,18 +193,21 @@
 
   // Start the 24 hours at the atlas sample's sun time, with the same made-up weather each hour.
   function usePreset(p) {
-    var ap = GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);
+    var ap = p.place || GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);          // p.place: a scene that needs its own ground (fog: a valley, a coast), a well-known city
     if (moved) { S.place = { name: ap.name, region: ap.region, lat: ap.lat, lon: ap.lon, city: !!ap.city }; R.place = S.place; S.data = null; GC.Map.setPlace(S.place); }
     var off = S.data ? S.data.offsetSec : W.guessOffset(S.place.lon);
-    var day = (S.data ? S.data.localStr : W.msToLocal(Date.now() + off * 1000)).slice(0, 10);
+    var day = (S.data && !p.moon ? S.data.localStr : W.msToLocal(Date.now() + off * 1000)).slice(0, 10);          // a Moon scene always searches from today, not from the last scene's date
     var dayStart = W.localToMs(day + 'T00:00') - off * 1000;
     var kind = p.sun === 'day' ? 'noon' : p.sun, ms = GC.Sun.find(kind, dayStart, S.place.lat, S.place.lon) || GC.Sun.find('noon', dayStart, S.place.lat, S.place.lon);
     if (p.sun === 'day') ms -= 2.5 * 3600000;        // mid-morning light shows the shapes better than high noon
+    if (p.moon) { var mm = GC.Moon.findPreset(p, kind, dayStart, S.place.lat, S.place.lon); if (mm != null) { ms = mm; } }   // a Moon scene: the next day (within 30) with the wanted Moon (js/phenomena/moon.js)
     S.preset = p; S.ov = JSON.parse(JSON.stringify(p.ov || {})); R.setRegion(null); R.setRegion2(null); R.regionOn = 0; R.region2On = 0;
     orbitOff(); R.cam.x = 0; R.cam.z = 0;
-    R.cam.alt = p.cam.alt; R.cam.pitch = p.cam.pitch; R.cam.fov = 70;
+    R.cam.alt = p.cam.alt; R.cam.pitch = p.cam.pitch; R.cam.fov = p.cam.fov || 70;
     var sp = GC.Sun.pos(ms, S.place.lat, S.place.lon);
-    R.cam.yaw = p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
+    var mp = p.cam.toward === 'moon' ? GC.Moon.pos(ms, S.place.lat, S.place.lon) : null;       // toward 'moon': face it, and look at its height less cam.below degrees
+    if (mp) R.cam.pitch = GC.clamp(mp.el - (p.cam.below || 0), 0, 85);
+    R.cam.yaw = mp ? mp.az : p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
     setAltSlider(R.cam.alt);
     showData(W.sampleTimeline(p.wx, ms, off));
     restart(true);
@@ -231,13 +234,15 @@
     return GC.Terrain.load(place).then(function (T) {
       if (S.place !== place) return;
       if (S.onGround) R.cam.alt = 0;
-      R.setTerrain(T); S.spot = T.classify(); showSpot(); S.dirty = true;
+      R.setTerrain(T); S.spot = T.classify(); showSpot(); S.dirty = true; refogIfGround();
       return GC.Terrain.loadFine(place);
     }).then(function (f) {
       if (!f || S.place !== place) return;
-      R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true;
+      R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true; refogIfGround();
     });
   }
+  // Fog reads the valley floor and relief of the ground (js/phenomena/fog.js): when a better height map arrives, build the sky again once.
+  function refogIfGround() { if (GC.Fog && GC.Fog.needsRebuild()) rebuild(); }
   // ---------- orbit: circle a point in the clouds ----------
   // The camera sits D km from a centre point, phi degrees above it, on bearing th from it, and looks at it.
   // Look (two fingers) turns the view while it orbits: yawOff and pitchOff.
@@ -765,12 +770,6 @@
       S.dirty = true;
       acc += dt * 1000; accN++;
       if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; }
-      if (S.frame && S.frame.flashy && S.flash < 0.05 && Math.random() < 0.012) {
-        var ft = R.feature, cx = ft ? ft.x : O.on ? O.fx : R.cam.x, cz = ft ? ft.z : O.on ? O.fz : R.cam.z, spread = ft ? 14 : 44;
-        var bx = cx + (Math.random() - 0.5) * spread, bz = cz + (Math.random() - 0.5) * spread, km = Math.hypot(bx - R.cam.x, bz - R.cam.z, R.cam.alt);
-        S.flash = 1.6 + Math.random() * 2; R.flash(S.flash, bx, bz, Math.random() * 90);
-        var wait = GC.Audio.thunder(km); S.thunder = { km: km, at: now + wait * 1000 }; S.bolts = (S.bolts || 0) + 1;
-      }
     }
     if (O.on && O.turning) {
       var step = dt * 360 / (+GC.settings.turn);
@@ -778,7 +777,7 @@
       if (O.turned >= 720) setTurning(false);            // twice around, then wait
       if (!S.playing) { acc += dt * 1000; accN++; if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; } }
     }
-    if (S.flash > 0.02) { S.flash *= 0.8; if (S.flash <= 0.02) S.flash = 0; R.flash(S.flash, R._fx || 0, R._fz || 0); S.dirty = true; }
+    if (GC.Lightning.step(dt, now, S, R, S.playing)) S.dirty = true;       // flashes: rate rule, light curve, thunder (js/phenomena/lightning.js)
     if (!S.dirty) {
       // Nothing is moving: after a short pause, redraw the still view sharp, one strip per frame.
       if (S.playing || S.sharp) return;
@@ -818,16 +817,13 @@
     $('clock').textContent = fmtDur(S.simT) + ' of ' + fmtDur(spanSec()) + ' · ' + localAt(S.simT).slice(11, 16);
     $('speedLabel').textContent = rateText(rate());
     $('altLabel').textContent = altText(R.cam.alt);
-    var th = S.thunder && performance.now() < S.thunder.at + 1500 ? ' · ⚡ ' + S.thunder.km.toFixed(0) + ' km away, thunder ' + (performance.now() < S.thunder.at ? 'in ' + Math.ceil((S.thunder.at - performance.now()) / 1000) + ' s' : 'now') : '';
+    var th = GC.Lightning.pill(performance.now());
     var f = S.frame; if (!f) return;
     var where = O.on ? 'Orbiting · ' + Math.round(O.D) + ' km out · ' : S.onGround ? 'On the ground · ' : '';
     $('hud').textContent = where + 'Looking ' + GC.compass(R.cam.yaw) + ', ' + Math.abs(Math.round(R.cam.pitch)) + '° ' + (R.cam.pitch >= 0 ? 'up' : 'down') +
       ' · Sun ' + GC.compass(f.sunAz) + ' ' + Math.round(f.sunEl) + '°' + (R.cam.fov < 60 ? ' · zoom ' + (70 / R.cam.fov).toFixed(1) + '×' : '') +
       (S.sharp ? ' · sharp' : R.fineOn ? ' · sharpening ' + Math.round(R.fineProgress() * 100) + '%' : '') + th;
   }
-  // keep R.flash position between frames
-  var _flash = R.flash; R.flash = function (a, x, z) { R._fx = x; R._fz = z; _flash(a, x, z); };
-
   GC.debug = function () {
     var tl = S.data && S.data.tl;
     return { version: GC.VERSION, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
@@ -836,7 +832,7 @@
       cam: { yaw: R.cam.yaw, pitch: R.cam.pitch, fov: R.cam.fov, alt: R.cam.alt }, orbit: { on: O.on, turning: O.turning, turned: O.turned, D: O.D, phi: O.phi, th: O.th, fx: O.fx, fz: O.fz, hF: O.hF, yawOff: O.yawOff, pitchOff: O.pitchOff },
       camXZ: [R.cam.x, R.cam.z], world: R.worldOn, fineMap: R.fineSpan, region2: R.region2On, region: R.regionOn, marine: !!(tl && tl.hours[0].wx.marine), sea: S.frame && S.frame.sea,
       relief: R.exag, bar: !+GC.settings.bar ? 'hidden' : 'shown', spot: S.spot, terrain: { source: GC.Terrain.source, max: GC.Terrain.max },
-      precip: S.model && S.model.precipKind, vary: S.model && S.model.vary, feature: S.ov.feature || null, bolts: S.bolts || 0, favs: favs.length, mapPin: GC.Map.pin, mapTiles: GC.Map.tilesOk,
+      precip: S.model && S.model.precipKind, vary: S.model && S.model.vary, feature: S.ov.feature || null, bolts: S.bolts || 0, flash: GC.Lightning.info(), favs: favs.length, mapPin: GC.Map.pin, mapTiles: GC.Map.tilesOk,
       onGround: !!S.onGround, gesture: S.model ? gestureMode() : null, inCloud: S.model ? inCloudBand() : null, pick: S.pick,
       mapColours: !!R.osmOn, sat: !!R.satOn, satW: R.satW, wind: !!R.windOn, windW: R.windW, stars: !!R.starsOn, figures: +GC.settings.figures, clouds: R.cloudsOn, clock: S.clock, sound: GC.Audio.ready(),
       frames: R.frames, scale: R.scale, ok: R.ok, sharp: !!S.sharp, fine: R.fineProgress(), now: S.now && { source: S.now.source, groups: S.now.groups.map(function (g) { return [g.id, g.cities.length]; }) },
