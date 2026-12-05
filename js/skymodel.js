@@ -58,7 +58,7 @@
     if (storm || (cape > 1800 && wx.precip > 1)) { lowKey = 'cumulonimbus'; why = 'a thunderstorm is reported and the air is very unstable (CAPE ' + Math.round(cape) + ' J/kg)'; }
     else if (steady && covLow > 0.6) { lowKey = 'nimbostratus'; why = 'steady rain or snow is falling from a full layer'; }
     else if (showers || cape > 800) { lowKey = 'congestus'; why = 'the air is unstable (CAPE ' + Math.round(cape) + ' J/kg), so heaps grow tall'; }
-    else if (fog) { lowKey = 'stratus'; why = 'fog is reported'; }
+    else if (fog && covLow >= 0.6) { lowKey = 'stratus'; why = 'fog is reported under a full low layer: a stratus deck above the fog'; }      // fog itself is the ground layer of js/phenomena/fog.js; only a full low cover is drawn as a deck
     else if (covLow >= 0.85) {
       if (wx.wind.s < 3 || spread < 2) { lowKey = 'stratus'; why = 'the layer is full, the air is calm and nearly saturated'; }
       else { lowKey = 'stratocumulus'; why = 'the layer is nearly full and wind stirs it into lumps'; }
@@ -68,7 +68,7 @@
     if (ov.lowType && LOW[ov.lowType]) { lowKey = ov.lowType; why = 'chosen by hand in Adjust'; }
     var lowT = LOW[lowKey];
     if ((lowKey === 'cumulonimbus' || lowKey === 'congestus') && ov.low == null) covLow = Math.max(covLow, lowKey === 'cumulonimbus' ? 0.6 : 0.35);
-    var lowBase = fog ? 0.03 : lowKey === 'nimbostratus' ? Math.max(0.3, lcl * 0.6) : lowKey === 'stratus' ? Math.min(lcl, 0.6) : lcl;
+    var lowBase = lowKey === 'nimbostratus' ? Math.max(0.3, lcl * 0.6) : lowKey === 'stratus' ? Math.min(lcl, 0.6) : lcl;
     var tropo = 8.5 + 7 * Math.pow(Math.cos(GC.rad(place.lat)), 2);          // rough top of the weather, km
     var lowTop = lowKey === 'cumulonimbus' ? tropo - 2 : lowBase + lowT.thick + (lowKey === 'cumulus' ? clamp(cape / 1500, 0, 0.6) : 0);
 
@@ -131,7 +131,7 @@
     else if (wx.pm25 != null) { hz = 0.7 + wx.pm25 / 12; hzWhy = 'PM2.5 ' + Math.round(wx.pm25) + ' µg/m³'; }
     else if (wx.vis != null) { hz = clamp(40 / Math.max(wx.vis, 1), 0.8, 12); hzWhy = 'visibility ' + Math.round(wx.vis) + ' km'; }
     if (wx.rh > 85) hz *= 1 + (wx.rh - 85) / 20;
-    if (fog) hz = Math.max(hz, 18);
+    // (the old 'fog: haze at least 18' is gone: the fog layer of js/phenomena/fog.js does the extinction, so the aerosol haze stays as measured)
     if (ov.haze != null) { hz = ov.haze; hzWhy = 'set by hand in Adjust'; }
     hz = clamp(hz, 0.4, 30);
     var dirty = clamp((wx.pm25 == null ? 0 : wx.pm25) / 90, 0, 1), dusty = clamp((wx.dust == null ? 0 : wx.dust) / 150, 0, 1);
@@ -316,6 +316,7 @@
         if (h + 1 < n && loc > 0) {                              // the sea glides between hours
           var g = models[h + 1].at(0, camAlt), t = loc / 3600;
           f.sea = f.sea.map(function (v, i) { return i === 1 ? v : GC.lerp(v, g.sea[i], t); });
+          f.ph = GC.Phenomena.blend(f.ph, g.ph, t);                // effects that read the weather by the hour (fog) glide to the next hour's value
         }
         return f;
       }

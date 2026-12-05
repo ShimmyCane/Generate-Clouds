@@ -29,7 +29,10 @@
     return [Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)];
   };
   // Find a moment in the 24 hours after dayStartMs. kind: sunrise, noon, golden, sunset, dusk.
+  // 'rise+N': N hours after the sun first climbs through 1 degree (works at any latitude and date, unlike 'elN', which is an evening moment and may never be reached in winter).
   Sun.find = function (kind, dayStartMs, lat, lon) {
+    var rp = /^rise\+(\d+(\.\d+)?)$/.exec(kind);
+    if (rp) { var r0 = Sun.find('sunrise', dayStartMs, lat, lon); return r0 == null ? null : r0 + (+rp[1]) * 3600000; }
     var step = 5 * 60000, best = null, bestEl = -99, prev = Sun.pos(dayStartMs, lat, lon).el;
     var target = { sunrise: 1, golden: 6, sunset: 0.5, dusk: -4 }[kind];
     if (target === undefined && /^el-?\d+$/.test(kind)) target = +kind.slice(2);      // 'el12': the evening moment the sun is 12 degrees up

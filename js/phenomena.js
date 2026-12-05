@@ -13,10 +13,11 @@
        veil:  '...',   // inside precipVeil(), before it returns: add light to `extra` (vec3). Has rd, od, tw, tc, fog, reach, S, a
        sky:   '...',   // in main(), after the ground and air are drawn: may change `bg`. Has rd, ro, tG, tMax, mu, jit, bg
        under: '...',   // in main(), after rain/snow/bolt are added to the light under the cloud base, before the clouds are marched: may add light to `ucol` (vec3, in front of the clouds) and dim `utr`. Has rd, ro, tG, tMax, mu, jit, bg
-       post:  '...'    // in main(), after clouds are composed, before exposure: may change `col`. Has rd, ro, tG, mu, jit, col
+       post:  '...'    // in main(), after clouds are composed, before exposure: may change `col`. Has rd, ro, tG, mu, jit, col (fog works here)
      },
      prepare: function (ctx) { return state; },                                  // once per weather hour (model build): push reading lines to ctx.R, decide if/how strong
      frame: function (state, ctx, simT) { return { uBow: 0.5 }; },               // every frame: values for this effect's uniforms (names as in `uniforms`)
+     blend: function (a, b, t) { return a; },                                    // optional: glide from this hour's frame values to the next hour's (js/phenomena/fog.js)
      presets: [ { id: 'rainbow', ... } ]                                         // Atlas scenes, appended to GC.PRESETS
    }
    ctx (from skymodel.js): R (reading lines), wx, place, ov, sp (sun position), code, Rr, pKind, showers, storm, covLow, covMid, covHigh, hz (haze, times a clean sky), lowBase (km),
@@ -71,6 +72,12 @@
     var st = {};
     P.list.forEach(function (p) { if (p.prepare) st[p.id] = p.prepare(ctx); });
     return st;
+  };
+  // Optional p.blend(a, b, t): glide this effect's uniform values from this hour's (a) to the next hour's (b) over the hour (t 0..1).
+  P.blend = function (a, b, t) {
+    var out = {};
+    P.list.forEach(function (p) { out[p.id] = (p.blend && a[p.id] && b[p.id]) ? p.blend(a[p.id], b[p.id], t) : a[p.id]; });
+    return out;
   };
   P.frame = function (st, ctx, simT) {
     var out = {};

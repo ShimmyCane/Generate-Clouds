@@ -59,7 +59,19 @@
     var data = new Uint16Array(T * T * 4), one = toHalf(1);
     for (var p = 0; p < T * T; p++) { data[p * 4] = toHalf(Tn.hi[p]); data[p * 4 + 1] = toHalf(Tn.mk[p]); data[p * 4 + 2] = 0; data[p * 4 + 3] = one; }
     Tn.tex = data;
+    localStats();
     return Tn;
+  }
+  // The ground near the place, for ground fog (js/phenomena/fog.js): over about 5 km each way, the 10th percentile of the height (km, the valley floor; sea counts as 0),
+  // the spread from the 10th to the 90th percentile (m, the relief that lets cold air pool: 0 unless the heights are data, the made-up land is not a measurement)
+  // and the share of sea. Recomputed whenever a height map is built.
+  Tn.localFloor = 0; Tn.localRelief = 0; Tn.localSea = 0;
+  function localStats() {
+    var v = [], sea = 0;
+    for (var a = -5; a <= 5; a++) for (var b = -5; b <= 5; b++) { v.push(Tn.heightAt(a, b)); if (Tn.isSea(a, b)) sea++; }
+    v.sort(function (x, y) { return x - y; });
+    var n = v.length, lo = v[Math.floor(0.1 * (n - 1))], hi = v[Math.floor(0.9 * (n - 1))];
+    Tn.localFloor = lo; Tn.localRelief = Tn.source === 'data' ? (hi - lo) * 1000 : 0; Tn.localSea = sea / n;
   }
   // ---- the fine map ----
   var FN = 20, FSPAN = 5.7, FKEY = 'gc.terrain.fine', FKEEP = 6;
@@ -80,9 +92,10 @@
     var data = new Uint16Array(T * T * 4), one = toHalf(1);
     for (var p = 0; p < T * T; p++) { data[p * 4] = toHalf(Tn.fineHi[p]); data[p * 4 + 1] = toHalf(Tn.fineMk[p]); data[p * 4 + 2] = 0; data[p * 4 + 3] = one; }
     Tn.fineTex = data;
+    localStats();
     return Tn;
   }
-  Tn.clearFine = function () { Tn.fineSpan = 0; Tn.fineHi = null; Tn.fineMk = null; Tn.fineTex = null; Tn.fineMax = 0; Tn.fineKey = ''; };
+  Tn.clearFine = function () { Tn.fineSpan = 0; Tn.fineHi = null; Tn.fineMk = null; Tn.fineTex = null; Tn.fineMax = 0; Tn.fineKey = ''; localStats(); };
   // Load the fine map for a place: saved copy, then the elevation service. No made-up version: without data there is no fine map.
   Tn.loadFine = function (place) {
     var key = placeKey(place), saved = GC.store.get(FKEY, []);

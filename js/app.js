@@ -193,7 +193,7 @@
 
   // Start the 24 hours at the atlas sample's sun time, with the same made-up weather each hour.
   function usePreset(p) {
-    var ap = GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);
+    var ap = p.place || GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);          // p.place: a scene that needs its own ground (fog: a valley, a coast), a well-known city
     if (moved) { S.place = { name: ap.name, region: ap.region, lat: ap.lat, lon: ap.lon, city: !!ap.city }; R.place = S.place; S.data = null; GC.Map.setPlace(S.place); }
     var off = S.data ? S.data.offsetSec : W.guessOffset(S.place.lon);
     var day = (S.data && !p.moon ? S.data.localStr : W.msToLocal(Date.now() + off * 1000)).slice(0, 10);          // a Moon scene always searches from today, not from the last scene's date
@@ -234,13 +234,15 @@
     return GC.Terrain.load(place).then(function (T) {
       if (S.place !== place) return;
       if (S.onGround) R.cam.alt = 0;
-      R.setTerrain(T); S.spot = T.classify(); showSpot(); S.dirty = true;
+      R.setTerrain(T); S.spot = T.classify(); showSpot(); S.dirty = true; refogIfGround();
       return GC.Terrain.loadFine(place);
     }).then(function (f) {
       if (!f || S.place !== place) return;
-      R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true;
+      R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true; refogIfGround();
     });
   }
+  // Fog reads the valley floor and relief of the ground (js/phenomena/fog.js): when a better height map arrives, build the sky again once.
+  function refogIfGround() { if (GC.Fog && GC.Fog.needsRebuild()) rebuild(); }
   // ---------- orbit: circle a point in the clouds ----------
   // The camera sits D km from a centre point, phi degrees above it, on bearing th from it, and looks at it.
   // Look (two fingers) turns the view while it orbits: yawOff and pitchOff.
