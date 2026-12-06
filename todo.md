@@ -106,3 +106,7 @@
 - Rain motion on a real GPU (the streak speed, density of steady rain; headless runs at 2 to 4 frames a second).
 - `rainbow-high`: the top of the bow is still faint with some cloud layouts; the sun-reach floor is a fitted look.
 - `belt-of-venus` ground is brown on the made-up terrain; moon cloud brightness (one gain for sky and cloud).
+
+## 0.9.9 (lightning round 2): to confirm
+- Crawler: make branches visible; soften line colour.
+- Check shake feel and stereo thunder on a real device.

@@ -66,7 +66,7 @@
     opts = opts || {};
     var T = opts.T, delay = P.delay(nearestKm, T), heard = P.heard(nearestKm);
     var e = segs && segs.length >= 8 ? P.envelope(segs, T) : P.fitEnvelope(nearestKm);
-    var out = { delay: delay, heard: heard, len: e.env.length * 0.1, t10: e.t10 };
+    var out = { delay: delay, heard: heard, len: e.env.length * 0.1, t10: e.t10, env: e.env, rmin: e.rmin };
     if (!heard || !ctx || !+GC.settings.sound || opts.silent) return out;
     try {
       if (ctx.state === 'suspended') ctx.resume();
@@ -79,8 +79,21 @@
       var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
       lp.frequency.setValueAtTime(P.fc(e.rmin), t); lp.frequency.exponentialRampToValueAtTime(P.fc(e.rmin + c * len), t + len);
       var g = ctx.createGain(); g.gain.setValueAtTime(1e-4, 0); g.gain.setValueCurveAtTime(curve, t, len);
-      src.connect(lp); lp.connect(g); g.connect(ctx.destination);
+      var tail = g;                                                                  // direction: the sound comes from where the channel is, near end first and far end last (stereo pan from the bearing)
+      if (segs && segs.length >= 8 && ctx.createStereoPanner && opts.yaw != null) {
+        var iN = 0, iF = 0, dN = 1e9, dF = 0, k4, rr;
+        for (k4 = 0; k4 < segs.length; k4 += 4) { rr = Math.hypot(segs[k4], segs[k4 + 1], segs[k4 + 2]); if (rr < dN) { dN = rr; iN = k4; } if (rr > dF) { dF = rr; iF = k4; } }
+        var pn = ctx.createStereoPanner(), pr = function (i) { return 0.85 * Math.sin((Math.atan2(segs[i], -segs[i + 2]) * 180 / Math.PI - opts.yaw) * Math.PI / 180); };
+        pn.pan.setValueAtTime(pr(iN), t); pn.pan.linearRampToValueAtTime(pr(iF), t + len); g.connect(pn); tail = pn;
+      }
+      src.connect(lp); lp.connect(g); tail.connect(ctx.destination);
       src.start(t, Math.random() * 2); src.stop(t + len + 0.1);
+      if (nearestKm < 3) {                                                           // near thunder is felt: a 30 to 45 Hz thump that dies away in about 0.4 s
+        var os = ctx.createOscillator(), og = ctx.createGain(), tv = Math.min(0.6, vol * 0.8) * Math.exp(-(Math.max(nearestKm, 0.3) - 0.3) / 1.2);
+        os.type = 'sine'; os.frequency.setValueAtTime(45, t); os.frequency.exponentialRampToValueAtTime(30, t + 0.4);
+        og.gain.setValueAtTime(1e-4, t); og.gain.linearRampToValueAtTime(tv, t + 0.03); og.gain.exponentialRampToValueAtTime(1e-4, t + 0.5);
+        os.connect(og); og.connect(ctx.destination); os.start(t); os.stop(t + 0.55);
+      }
       if (nearestKm < 4) {                                                           // the crack: a 30 to 120 ms burst of high frequencies, only from a near channel
         var cs = ctx.createBufferSource(); cs.buffer = white; cs.loop = true;
         var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2500; bp.Q.value = 0.6;

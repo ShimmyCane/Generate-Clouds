@@ -779,6 +779,7 @@
       if (!S.playing) { acc += dt * 1000; accN++; if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; } }
     }
     if (GC.Lightning.step(dt, now, S, R, S.playing)) S.dirty = true;       // flashes: rate rule, light curve, thunder (js/phenomena/lightning.js)
+    var shk = GC.Lightning.shake(now); if (shk[0] || shk[1] || R.shakeYaw || R.shakePitch) { R.shakeYaw = shk[0]; R.shakePitch = shk[1]; S.dirty = true; }        // thunder shakes the view when it is near
     if (!S.dirty) {
       // Nothing is moving: after a short pause, redraw the still view sharp, one strip per frame.
       if (S.playing || S.sharp) return;
