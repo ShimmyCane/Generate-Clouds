@@ -110,3 +110,7 @@
 ## 0.9.9 (lightning round 2): to confirm
 - Crawler: make branches visible; soften line colour.
 - Check shake feel and stereo thunder on a real device.
+
+## Notes review (open notes from the studio database)
+- Done: loading bar 3 px -> 8 px; walking joystick (lower left, only on the ground; shows, no errors; movement by drag not yet checked on a device).
+- Not done: panels incl. bottom bar minimise after 10 s; initial-view priority and 2 s deferred build; ground square from above; beach shoreline; rain direction vs wind and rain-cloud dissipation; high-resolution video export (no video export exists yet).
