@@ -72,7 +72,7 @@ vec4 moonHalo(vec3 rd) {
   if (uMoonE.w <= 0.0) return vec4(0.0, 0.0, 0.0, 1.0);
   float th = acos(clamp(dot(rd, uMoonDir), -1.0, 1.0));
   float inside = smoothstep(0.05, 0.12, th) * (1.0 - smoothstep(0.372, 0.3815, th));
-  float glare = 1.0 - 0.5 * uMoonE.w * inside;
+  float glare = 1.0 - 0.2 * uMoonE.w * inside;          // 0.2: at 0.5 the inside read as a hard grey disc (0.9.8 review)
   if (th < 0.36 || th > 0.47) return vec4(0.0, 0.0, 0.0, glare);
   float ring = smoothstep(0.3795, 0.3815, th) * exp(-max(th - 0.3815, 0.0) / 0.03);
   vec3 hc = mix(vec3(1.0, 0.62, 0.52), vec3(0.62, 0.78, 1.0), clamp((th - 0.3795) / 0.05, 0.0, 1.0));
@@ -153,7 +153,7 @@ vec4 moonHalo(vec3 rd) {
 
     presets: [
       { id: 'moon-full', icon: '🌕', name: 'Full Moon over broken cloud', level: 'Low and mid', sun: 'el-8',
-        moon: { age: 0.5, hoursAfter: 3, minEl: 25 }, ov: { shuffle: 5 }, cam: { alt: 0.002, pitch: 30, toward: 'moon', below: 6, fov: 34 },
+        moon: { age: 0.5, hoursAfter: 3, minEl: 25 }, ov: { shuffle: 5 }, cam: { alt: 0.002, pitch: 30, toward: 'moon', below: 6, fov: 20 },
         text: 'A full Moon rises as the Sun sets and climbs all night. Its light is about 1/400,000 of sunlight, yet it throws a blue-grey glow on the sky and lights the cloud edges silver where they face it. The Moon is the same size here as at the horizon; the big Moon over the rooftops is an illusion of the eye. The Moon depends on the real date: this scene picks the next full Moon.',
         wx: GC.wx({ low: 0.42, mid: 0.18, code: 2, cape: 80, rh: 58, wind: { s: 5, d: 70 } }) },
       { id: 'moon-crescent', icon: '🌒', name: 'Crescent Moon after sunset', level: 'Mid', sun: 'el-6',

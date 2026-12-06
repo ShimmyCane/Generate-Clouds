@@ -204,10 +204,11 @@ vec3 fogApply(vec3 col, vec3 rd, float tG) {
       wx: GC.wx({ t: 1, td: 0.4, rh: 98, cover: 0.04, code: 45, vis: 0.25, wind: { s: 0.6, d: 270 }, cape: 0, w850: { s: 3, d: 250 }, pm25: 8, aod: 0.06 }),
       ov: { fog: { beta: 30, depth: 160 } } },
     { id: 'fog-inside-sun', icon: '🌫️', name: 'Inside thick fog, the sun a pale disc', level: 'Ground', sun: 'rise+1', place: { name: 'Berlin', region: 'Germany', lat: 52.52, lon: 13.405, city: true },
-      cam: { alt: 0.04, pitch: 8, toward: 'sun' },
+      cam: { alt: 0.02, pitch: 8, toward: 'sun' },
       text: 'Visibility is a few hundred metres. Everything beyond fades to white. The sun is a pale disc you can look at, with a wide glow of light scattered forward round it, and the light is soft with no shadows. How pale the disc is depends on the sun\'s height: low in winter it hardly shows, in summer it is brighter. Play the time lapse.',
       wx: GC.wx({ t: 2, td: 1.6, rh: 99, cover: 0.05, code: 45, vis: 0.6, wind: { s: 0.5, d: 90 }, cape: 0, w850: { s: 3, d: 90 } }),
-      ov: { fog: { beta: 6.5, depth: 90 } } },
+      ov: { fog: { beta: 6.5, depth: 180 } } },       // 180 m: on the made-up terrain the camera stands on a rise (+0.17 km) over the local floor, a 90 m layer lay below it
+
     { id: 'fog-bank-sea', icon: '🌁', name: 'Fog bank over the sea', level: 'Ground to 200 m, seen from 0.5 km up', sun: 'el10', place: { name: 'San Francisco', region: 'California, United States', lat: 37.7749, lon: -122.4194, city: true },
       cam: { alt: 0.5, pitch: -3, toward: 'sun' },
       text: 'Warm damp air blows over cold water and cools to its dew point: advection fog. It needs wind, not calm. It comes in as a wall at the shore with clear sky inland. Looking toward the low sun over the water, its light fills the top of the bank and the hills above it stand out. The wind keeps it supplied, so it does not burn off the way a calm-night fog does.',
