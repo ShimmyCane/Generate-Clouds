@@ -636,6 +636,29 @@ vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
 float nearDrops(vec2 sp) {
   float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5);       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
+  if (snowy < 0.5) {
+    // Rain: four depth layers, so near streaks are long, bright and quick and far ones short, faint and slow. Every streak has its own place in its cell,
+    // width and length, and every column its own phase, so no grid shows (0.9.8: the old two layers drew a regular lattice of identical lines).
+    for (int L = 0; L < 4; L++) {
+      float fl = float(L);
+      float sc = 20.0 + 30.0 * fl + 8.0 * fl * fl;                       // 20, 58, 108, 170 cells across: near = wide cells
+      float ky = 0.035 + 0.03 * fl;                                      // cells are tall: the streak is the motion blur of a fall (near ones the longest)
+      vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y * sc * ky);
+      float colId = floor(g.x);
+      g.y += uSea.y * (8.0 - 1.6 * fl) * ky * 4.0 + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;      // own phase per column, fall speed by depth
+      vec2 id = floor(g); vec2 f = fract(g);
+      float h1 = hash12(id + fl * 17.0); float h2 = hash12(id + fl * 31.0 + 7.1); float h3 = hash12(id + fl * 5.0 + 3.3);
+      float present = step(0.82 - 0.46 * uPrecip.y, h1);
+      float cx = 0.2 + 0.6 * h2;                                         // jittered across the cell
+      float w = mix(0.035, 0.09, h3) * (1.0 + 0.4 * (1.0 - fl / 3.0));  // thinner with distance
+      float wMin = 1.25 * sc * uPix / (2.0 * uTanFov);                   // never under about a pixel wide, or the line breaks into dots; the light is scaled to match
+      float thin = min(1.0, w / wMin); w = max(w, wMin);
+      float y0 = 0.15 + 0.5 * h3, len = 0.25 + 0.45 * h2;                // where in the cell it starts and how long it is
+      float prof = smoothstep(y0, y0 + 0.12, f.y) * smoothstep(y0 + len, y0 + len * 0.4, f.y);       // soft head, fading tail
+      a += present * smoothstep(w, 0.0, abs(f.x - cx)) * prof * thin * (0.62 - 0.12 * fl) * (0.6 + 0.8 * h1);
+    }
+    return a;
+  }
   for (int L = 0; L < 2; L++) {
     float fl = float(L);
     if (snowy < 0.5 || (uPrecip.x > 2.5 && L == 0)) {

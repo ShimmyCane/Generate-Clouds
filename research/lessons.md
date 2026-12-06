@@ -55,3 +55,10 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Process:** the cloud field does not know where the storm cell is, so a scene must find a layout that has cloud there (a flash at 30 km lit a patch; the mass was at 10 to 15 km). Pause the time lapse and zero the clock before taking baseline and new pictures or the rain moves. A held flash (`GC.flash(... hold: true)`) is what makes a sharp screenshot possible. Check the scene that would show the effect against one with no flash (a diff image) before judging a faint glow.
 - **Not done:** light on the ground, moonlit ambient, cloud-aware placement, positive flashes, sprites; sound not heard on a device.
 
+
+## Review of the first test renders (0.9.8)
+- **Look at every render before saying it is fine.** Of twelve first renders, five failed to show their effect (no bow, no fog, blown-out sun, a hard grey halo disc, UI chips in the frame). Four of those were scene or camera choices, not model errors.
+- **A weak term hides in a product.** The bow's top vanished because one factor in a product (`reach`, sunlight reaching the rain) was near zero at a low sun. Remove one term at a time in a throwaway render to find which one limits; then give it a floor, not a new rule.
+- **Patch tests must change every copy.** `wx.low` is copied into `wx.next.low`; patching one left the sky unchanged and three renders proved nothing.
+- **Judge motion with frames over time.** The rain looked fine in a still and was a dotted lattice in motion. Eight live frames 0.7 s apart showed it at once.
+- **Screen-space overlays need a minimum width of about a pixel**, with the light scaled down to match, or thin lines break into dots at the reduced resolution used in motion.

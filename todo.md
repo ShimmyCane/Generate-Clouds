@@ -101,3 +101,8 @@
 
 ## Added in 0.9.6, to confirm on a real device
 - [ ] Fog: check on an iPad the cost of the layer (one quadratic per pixel), the four scenes (`fog-valley-dawn` and `fog-bank-sea` with real elevation data; the sandbox used made-up heights), and the real forecast path: a morning with weather code 45 or a visibility under 1 km should draw fog, a calm clear night with a small dew-point spread in a valley should draw a rule fog that thins over the time lapse. The sandbox could not reach Open-Meteo. Check the exposure of fog at night and in twilight, and that the sky rebuilds once when the height map arrives.
+
+## 0.9.8 (review of the test renders): to confirm
+- Rain motion on a real GPU (the streak speed, density of steady rain; headless runs at 2 to 4 frames a second).
+- `rainbow-high`: the top of the bow is still faint with some cloud layouts; the sun-reach floor is a fitted look.
+- `belt-of-venus` ground is brown on the made-up terrain; moon cloud brightness (one gain for sky and cloud).

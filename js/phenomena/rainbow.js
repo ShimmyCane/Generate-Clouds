@@ -29,7 +29,8 @@
         'if (uBow > 0.0 && uPrecip.x > 0.5 && uPrecip.x < 1.5 && uSunDir.y > 0.0 && uSunDir.y < 0.7) {       // rain only, sun above the horizon',
         '  // light from the drops: the bow, the halo inside it, the dark band between the bows. Brightness follows the rain actually on the ray',
         '  // (its thickness: how many drops, of what size), so the bow thins and goes where the rain does.',
-        '  extra += rainbow(rd) * uSunC * 2.2 * uBow * reach * (1.0 - fog) * (1.0 - exp(-od * uBeta * 1.6)) * (1.0 - smoothstep(5.0, 12.0, tc));',
+        '  // 0.5 + 0.5 pow(reach, 0.4): with the sun 6 degrees up its beam crosses ~10 km of the low layer and full-strength reach is near zero, yet low-sun bows are the best ones (thin cloud edges pass light forward; 0.9.8 review).',
+        '  extra += rainbow(rd) * uSunC * 2.2 * uBow * (0.5 + 0.5 * pow(reach, 0.4)) * (1.0 - fog) * (1.0 - exp(-od * uBeta * 1.6)) * (1.0 - smoothstep(5.0, 12.0, tc));',
         '}'].join('\n')
     },
     // once per weather hour: how vivid a bow the weather could give, and the reading lines
@@ -67,7 +68,7 @@
     { id: 'rainbow', icon: '🌈', name: 'Showers and a rainbow', level: 'Low, growing tall', sun: 'el10', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 26, toward: 'away' },
       text: 'Shower clouds after a front: dark towering heaps with ragged tops and rain curtains, and the sun behind you shining through a gap. Raindrops bend the light into a ring 42° around the point opposite the sun, red on the outside; a fainter second ring sits at 51° with the colours reversed. The dark rain cloud behind is what makes it show.',
       wx: GC.wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
-    { id: 'rainbow-high', icon: '🌈', name: 'A tall rainbow, low sun', level: 'Low, growing tall', sun: 'el6', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 30, toward: 'away' },
+    { id: 'rainbow-high', icon: '🌈', name: 'A tall rainbow, low sun', level: 'Low, growing tall', sun: 'el6', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 24, toward: 'away' },
       text: 'Sun only 6° up, so the ring rises almost to its full height: its top stands 36° above the horizon opposite the sun, and nearly a half circle shows. This is why the best bows come in the early morning or the last hour of daylight.',
       wx: GC.wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
     { id: 'rainbow-low', icon: '🌈', name: 'A low rainbow, high sun', level: 'Low, growing tall', sun: 'el34', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.002, pitch: 6, toward: 'away' },
@@ -76,8 +77,8 @@
     { id: 'rainbow-hill', icon: '⛰️', name: 'A rainbow from a hilltop', level: 'Low, growing tall', sun: 'el10', ov: { precipShare: 0.8, shuffle: 7 }, cam: { alt: 0.35, pitch: -4, toward: 'away' },
       text: 'From a hill the ground no longer cuts the ring at the horizon: the bow keeps curving down below it, over the land where the rain falls. (From an aeroplane the whole circle closes around the plane\'s shadow; that is not drawn yet.)',
       wx: GC.wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) },
-    { id: 'shower-sunward', icon: '🌦️', name: 'Shower lit from behind', level: 'Low, growing tall', sun: 'el12', ov: { precipShare: 0.8 }, cam: { alt: 0.002, pitch: 8, toward: 'sun' },
-      text: 'Looking toward the sun, the bow is behind you and out of sight. Rain lit from behind glows: drops send most of their light forward, so the shafts near the sun are bright against the dark cloud.',
+    { id: 'shower-sunward', icon: '🌦️', name: 'Shower lit from behind', level: 'Low, growing tall', sun: 'el12', ov: { precipShare: 0.8 }, cam: { alt: 0.002, pitch: 10, toward: 'sun', turn: 40 },
+      text: 'Looking toward the sun, the bow is behind you and out of sight. Rain lit from behind glows: drops send most of their light forward, so the shafts near the sun are bright against the dark cloud. The view is turned 40° from the sun so the glare does not wash it out.',
       wx: GC.wx({ low: 0.4, code: 81, cape: 900, t: 12, td: 8, rh: 78, precip: 3, wind: { s: 7, d: 260 }, w850: { s: 12, d: 255 } }) }
     ]
   });
