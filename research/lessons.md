@@ -62,3 +62,9 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Patch tests must change every copy.** `wx.low` is copied into `wx.next.low`; patching one left the sky unchanged and three renders proved nothing.
 - **Judge motion with frames over time.** The rain looked fine in a still and was a dotted lattice in motion. Eight live frames 0.7 s apart showed it at once.
 - **Screen-space overlays need a minimum width of about a pixel**, with the light scaled down to match, or thin lines break into dots at the reduced resolution used in motion.
+
+## Lightning round 2 (0.9.9)
+- Ground strikes are rare (about 16% at the Atlas place); most flashes are in-cloud, crawlers and cloud-to-air. Shares of crawler and air are guesses.
+- Each flash has an east/north/up position (`GC.Lightning.info().where`); thunder delay = nearest 3-D distance / speed of sound.
+- Screen shake follows the thunder envelope (0.9 deg at 0.2 km, 0 beyond 5 km); setting "Shake on thunder", off for reduced motion.
+- Seen in renders: crawler branches are too faint, lines too hard-white. Shake and stereo thunder not yet checked on a real GPU/speakers.

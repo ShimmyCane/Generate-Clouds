@@ -52,8 +52,12 @@
     return s / (b - a);
   };
   // the strokes of a flash: CG = 1 + Poisson(2.2) strokes 60 ms apart (log-normal), first brightest, 35 percent with continuing current; IC = 4 to 9 weak K-changes in 0.15 to 0.5 s
-  L.makeStrokes = function (r, cg, fixed) {
-    var P = [], C = [], t = 0, k;
+  L.makeStrokes = function (r, kind, fixed, dur) {
+    var cg = kind === true || kind === 'cg' || kind === 'pcg', P = [], C = [], t = 0, k;
+    if (kind === 'pcg') {                                                  // positive: one strong stroke, then a long continuing current
+      var t1 = fixed ? 0.25 : 0.12 + 0.3 * r();
+      return { P: [{ t: 0, a: 1.5 }], C: [{ t0: 0, t1: t1, a: 0.3 }], end: t1 + 0.6 };
+    }
     if (cg) {
       var n = fixed ? 3 : 1 + poisson(r, 2.2);
       for (k = 0; k < Math.min(n, 8); k++) {
@@ -64,10 +68,17 @@
       if (fixed) C.push({ t0: 0.06, t1: 0.15, a: 0.2 });
       return { P: P, C: C, end: Math.max(t, fixed ? 0.13 : 0) + 0.6 };
     }
-    var m = fixed ? 6 : 4 + Math.floor(r() * 6), T = 0.15 + 0.35 * r();
+    var m = fixed ? 6 : 4 + Math.floor(r() * 6), T = Math.max(0.15 + 0.35 * r(), dur || 0);       // IC kinds: weak K-changes while the channel grows (dur seconds) or for 0.15 to 0.5 s
     for (k = 0; k < m; k++) P.push({ t: T * Math.pow(r(), 1.3), a: 0.15 + 0.45 * r() });
     C.push({ t0: 0, t1: T, a: 0.12 });
     return { P: P, C: C, end: T + 0.6 };
+  };
+  // Kinds (research/lightning/05): cg, pcg (positive ground flash), ic, crawler (horizontal, grows at 260 km/s), air (cloud to air). cgFrac = share that reach the ground.
+  var KINDS = { cg: 1, pcg: 1, ic: 1, crawler: 1, air: 1 }, LEADER_KMS = 260;
+  L.pickKind = function (r, cgFrac, forced) {
+    if (forced && KINDS[forced]) return forced;
+    if (r() < cgFrac) return r() < 0.1 ? 'pcg' : 'cg';
+    var v = r(); return v < 0.18 ? 'crawler' : v < 0.26 ? 'air' : 'ic';
   };
 
   // ---------- the channel ----------
@@ -96,8 +107,31 @@
   function add(a, d, s) { return [a[0] + d[0] * s, a[1] + d[1] * s, a[2] + d[2] * s]; }
   // The tree: { strands: [{ pts, level }], segs: flat [x, y, z, length] (mid-points, km above and around the ground point), H }. level 1 main, 0.45 first branches, 0.2 second.
   // base: the cloud base (km above ground): the first three branches start under it so that the part you can see branches.
-  L.makeTree = function (seed, cg, base) {
+  function clampY(pts, lo, hi) { return pts.map(function (p) { return [p[0], Math.min(hi, Math.max(lo, p[1])), p[2]]; }); }
+  function cumLen(pts) { var c = [0], i; for (i = 1; i < pts.length; i++) c.push(c[i - 1] + len3(sub(pts[i], pts[i - 1]))); return c; }
+  L.makeTree = function (seed, kindIn, base) {
+    var kind = kindIn === true ? 'cg' : kindIn === false ? 'ic' : kindIn, cg = kind === 'cg' || kind === 'pcg';
     var r = mulberry(seed | 0), H = 6.0 + 1.0 * r(), S = [], i, k;
+    if (kind === 'crawler' || kind === 'air') {
+      // A horizontal leader just under the cloud base. The first strand starts at the origin; a branch starts where it leaves the strand it grows from, so every point has an arrival time (path length from the origin).
+      var yb = Math.max(0.15, base - 0.1), crawl = kind === 'crawler';
+      var Lc = crawl ? 12 + 40 * r() : 2 + 5 * r(), o = [0, yb, 0], d0 = dirFlat(r, 0.04), e0 = add(o, d0, Lc);
+      if (!crawl) e0[1] = Math.max(0.3, yb - (0.3 + 0.9 * r()));         // cloud to air: the channel sags out of the cloud into the clear air under it
+      var mainP = clampY(strand(r, o, e0, crawl ? 0.012 : 0.03), 0.1, yb + 0.02);
+      S.push({ pts: mainP, level: 0.9, t0: 0 });
+      var mc = cumLen(mainP), nBr = crawl ? 6 + Math.floor(r() * 6) : 2 + Math.floor(r() * 3);
+      for (i = 0; i < nBr; i++) {
+        var j0 = Math.floor((crawl ? 0.05 + 0.9 * r() : 0.2 + 0.7 * r()) * (mainP.length - 1)), st0 = mainP[j0];
+        var ang = (25 + 45 * r()) * Math.PI / 180 * (r() < 0.5 ? -1 : 1), cs = Math.cos(ang), sn = Math.sin(ang);
+        var dd = [d0[0] * cs - d0[2] * sn, -0.02 - 0.12 * r(), d0[0] * sn + d0[2] * cs], dl = Math.hypot(dd[0], dd[1], dd[2]); dd = [dd[0] / dl, dd[1] / dl, dd[2] / dl];
+        var Lb0 = crawl ? 2 + 7 * r() : 0.6 + 1.6 * r(), bp = clampY(strand(r, st0, add(st0, dd, Lb0), crawl ? 0.02 : 0.04), 0.1, yb + 0.02);
+        S.push({ pts: bp, level: 0.55, branch: true, y0: st0[1], t0: mc[j0] });
+      }
+      var total = 0; S.forEach(function (sn2) { sn2.cum = cumLen(sn2.pts); total = Math.max(total, sn2.t0 + sn2.cum[sn2.cum.length - 1]); });
+      var segsH = [];
+      S.forEach(function (sn3) { for (var q = 0; q < sn3.pts.length - 1; q++) { var a1 = sn3.pts[q], b1 = sn3.pts[q + 1]; segsH.push((a1[0] + b1[0]) / 2, (a1[1] + b1[1]) / 2, (a1[2] + b1[2]) / 2, len3(sub(b1, a1))); } });
+      return { strands: S, segs: segsH, H: H, cg: false, kind: kind, total: total, grow: total / LEADER_KMS, top: yb };
+    }
     if (cg) {
       var top = [(r() - 0.5) * 2.4, H, (r() - 0.5) * 2.4], main = strand(r, top, [0, 0, 0], 0.035);
       S.push({ pts: main, level: 1 });
@@ -123,7 +157,7 @@
       var p = S[k].pts[i], q3 = S[k].pts[i + 1];
       segs.push((p[0] + q3[0]) / 2, (p[1] + q3[1]) / 2, (p[2] + q3[2]) / 2, len3(sub(q3, p)));
     }
-    return { strands: S, segs: segs, H: H, cg: cg };
+    return { strands: S, segs: segs, H: H, cg: cg, kind: kind, total: 0, grow: 0, top: H };
   };
   // path length over straight length of the main strand (for the check in node)
   L.tortuosity = function (pts) { var s = 0; for (var i = 0; i < pts.length - 1; i++) s += len3(sub(pts[i + 1], pts[i])); return s / len3(sub(pts[pts.length - 1], pts[0])); };
@@ -137,13 +171,26 @@
     }
     return o;
   }
+  function thinIdx(n, m) { if (n <= m) { var a = []; for (var i = 0; i < n; i++) a.push(i); return a; } var o = [], k = (n - 1) / (m - 1); for (var j = 0; j < m; j++) o.push(Math.round(j * k)); return o; }
+  // Output: array of { p, w, tq }: w < 0 on the first point of a strand, |w| its brightness; tq 0..63 the point's arrival time as a share of the growth (0 for a CG channel, which appears at once).
   L.shaderPoints = function (tree, base) {
-    var ytop = base + 1.3, out = [], main = visible(tree.strands[0].pts, ytop), k;
-    // the main strand goes on up into the cloud as a dimmer line (cloud hides and scatters it): full brightness under the base, 0.2 at 1.3 km above it
-    thin(main, 26).forEach(function (p, j) { var f = 1 - 0.8 * Math.min(1, Math.max(0, (p[1] - base) / 1.3)); out.push({ p: p, w: j ? f : -f }); });
+    var out = [], k;
+    if (tree.kind === 'crawler' || tree.kind === 'air') {
+      var mainS = tree.strands[0], brs0 = tree.strands.slice(1).sort(function (a, b) { return b.cum[b.cum.length - 1] - a.cum[a.cum.length - 1]; }).slice(0, 4), all = [mainS].concat(brs0);
+      all.forEach(function (sn, si) {
+        thinIdx(sn.pts.length, si ? 5 : 22).forEach(function (ix, j) {
+          var w = si ? 0.55 : 0.9, tq = Math.round(63 * Math.min(1, (sn.t0 + sn.cum[ix]) / Math.max(tree.total, 1e-6)));
+          out.push({ p: sn.pts[ix], w: j ? w : -w, tq: tq });
+        });
+      });
+      return out;
+    }
+    var pos = tree.kind === 'pcg', ytop = pos ? 0.85 * tree.H : base + 1.3, main = visible(tree.strands[0].pts, ytop);
+    // the main strand goes on up into the cloud as a dimmer line (cloud hides and scatters it): full brightness under the base, 0.2 at 1.3 km above it; a positive flash from a clear sky is lit all the way up
+    thin(main, 26).forEach(function (p, j) { var f = pos ? 1 : 1 - 0.8 * Math.min(1, Math.max(0, (p[1] - base) / 1.3)); out.push({ p: p, w: j ? f : -f, tq: 0 }); });
     var yb = base + 0.35;
     var brs = tree.strands.filter(function (s) { return s.branch && s.y0 < yb - 0.05; }).sort(function (a, b) { return len3(sub(b.pts[b.pts.length - 1], b.pts[0])) - len3(sub(a.pts[a.pts.length - 1], a.pts[0])); }).slice(0, 4);
-    for (k = 0; k < brs.length; k++) thin(visible(brs[k].pts, yb), 5).forEach(function (p, j) { out.push({ p: p, w: j ? 0.45 : -0.45 }); });
+    for (k = 0; k < brs.length; k++) thin(visible(brs[k].pts, yb), 5).forEach(function (p, j) { out.push({ p: p, w: j ? 0.45 : -0.45, tq: 0 }); });
     return out;
   };
 
@@ -162,21 +209,24 @@
   }
   // o (optional, for GC.flash): { type, km, az, seed, t, hold, sound }
   L.start = function (fr, now, S, R, o) {
-    var ov = fr.ov || {}, seed = o && o.seed != null ? o.seed : Math.floor(Math.random() * 1e9), r = mulberry(seed), cg, x, z;
-    cg = o && o.type ? o.type === 'cg' : ov.flashType ? ov.flashType === 'cg' : r() < (fr.cgFrac != null ? fr.cgFrac : 0.2);
+    var ov = fr.ov || {}, seed = o && o.seed != null ? o.seed : Math.floor(Math.random() * 1e9), r = mulberry(seed), x, z;
+    var kind = L.pickKind(r, fr.cgFrac != null ? fr.cgFrac : 0.2, o && o.type ? o.type : ov.flashType), cg = kind === 'cg' || kind === 'pcg';
     if (o && o.km != null) { var a = (o.az == null || o.az === 'view' ? R.cam.yaw : +o.az) * Math.PI / 180; x = R.cam.x + o.km * Math.sin(a); z = R.cam.z - o.km * Math.cos(a); }
     else { var c = pickCell(fr, R, now), sg = c.fixed ? 1.2 : 2.5; x = c.x + gauss(r) * sg; z = c.z + gauss(r) * sg;
+      if (kind === 'pcg') { var ap = r() * 2 * Math.PI, dp = 8 + 12 * r(); x += dp * Math.sin(ap); z -= dp * Math.cos(ap); }       // a positive flash can land far from the rain
       var d0 = Math.hypot(x - R.cam.x, z - R.cam.z); if (d0 < 0.4) { x = R.cam.x + (x - R.cam.x) / Math.max(d0, 1e-3) * 0.4; z = R.cam.z + (z - R.cam.z) / Math.max(d0, 1e-3) * 0.4; } }
     var gF = groundAt(x, z), alt = R.cam.alt, base = Math.max(0.3, (fr.base || 1.5) - gF);          // cloud base above the ground under the flash
-    var tree = L.makeTree(seed + 17, cg, base), st = L.makeStrokes(r, cg, !!(o && o.fixedStrokes));
-    var f = { cg: cg, P: st.P, C: st.C, end: st.end, seed: seed, x: x, z: z, gF: gF, t: 0, hold: !!(o && o.hold), tree: tree, base: base, hd: Math.hypot(x - R.cam.x, z - R.cam.z) };
+    var tree = L.makeTree(seed + 17, kind, base), st = L.makeStrokes(r, kind, !!(o && o.fixedStrokes), tree.grow);
+    var f = { cg: cg, kind: kind, pFix: o && o.progress != null ? 63 * o.progress : null, vis: kind !== 'ic', grow: tree.grow, lineA: kind === 'crawler' ? 0.2 : kind === 'air' ? 0.25 : 0, P: st.P, C: st.C, end: st.end, seed: seed, x: x, z: z, gF: gF, t: 0, hold: !!(o && o.hold), tree: tree, base: base, hd: Math.hypot(x - R.cam.x, z - R.cam.z) };
     // sound: the channel's segments as the listener sees them (the listener stands on ground at about the camera's height)
     var dx = x - R.cam.x, dz = z - R.cam.z, oy = Math.max(0, alt - groundAt(R.cam.x, R.cam.z)), segs = new Float32Array(tree.segs.length), i, rmin = 1e9;
     for (i = 0; i < segs.length; i += 4) { segs[i] = dx + tree.segs[i]; segs[i + 1] = tree.segs[i + 1] + gF - groundAt(R.cam.x, R.cam.z) - oy; segs[i + 2] = dz + tree.segs[i + 2]; segs[i + 3] = tree.segs[i + 3]; rmin = Math.min(rmin, Math.hypot(segs[i], segs[i + 1], segs[i + 2])); }
     f.km = rmin; f.segs = segs;
     var rain = S.frame && S.frame.precip && S.frame.precip[0] === 1 ? clamp(S.frame.precip[1], 0, 1) : 0;
-    var res = GC.Audio.thunder(rmin, segs, { T: fr.T, rain: rain, silent: !!(o && o.hold && !o.sound) });
-    L.th = { km: rmin, at: now + res.delay * 1000, t0: now, heard: res.heard, len: res.len, delay: res.delay };
+    var res = GC.Audio.thunder(rmin, segs, { T: fr.T, rain: rain, yaw: R.cam.yaw, silent: !!(o && o.hold && !o.sound) });
+    var topY = 0; for (i = 1; i < segs.length; i += 4) topY = Math.max(topY, segs[i] + groundAt(R.cam.x, R.cam.z) + oy);
+    var east = x - R.cam.x, north = -(z - R.cam.z);
+    L.th = { km: rmin, at: now + res.delay * 1000, t0: now, heard: res.heard, len: res.len, delay: res.delay, env: res.env, kind: kind, east: east, north: north, up: topY - gF, bearing: (Math.atan2(east, north) * 180 / Math.PI + 360) % 360, ph: [r() * 6.28, r() * 6.28] };
     S.bolts = (S.bolts || 0) + 1;
     L.fl = f; L.hold = f.hold;
     f.t = o && o.t ? o.t : 0;
@@ -188,7 +238,14 @@
     var f = L.fl; if (!f) { L.cur.g = 0; L.cur.line = 0; return; }
     var a = f.t, b = f.t + (dt || 1 / 60);
     L.cur.g = L.flashMean(f, a, b, TAU_CLOUD, 1);
-    L.cur.line = f.cg ? L.flashMean(f, a, b, TAU_LINE, 0.5) : 0;
+    L.cur.line = L.lineMean(f, a, b);
+  };
+  // the channel's brightness over [a, b]: pulses (and the CG plateaus at half), plus for a horizontal kind a steady glow while it grows and a little after
+  L.lineMean = function (f, a, b) {
+    if (!f.vis) return 0;
+    if (f.cg) return L.flashMean(f, a, b, TAU_LINE, 0.5);
+    var hi = Math.min(b, f.grow + 0.08), lo = Math.max(a, 0);
+    return L.flashMean(f, a, b, TAU_LINE, 0) + (hi > lo && b > a ? f.lineA * (hi - lo) / (b - a) : 0);
   };
   L.clear = function () { L.fl = null; L.hold = false; L.cur.g = 0; L.cur.line = 0; };
 
@@ -200,24 +257,36 @@
     var f = L.fl;
     if (f && !f.hold) {
       var a = f.t; f.t += Math.min(dt, 0.25);
-      if (f.t > f.end) L.clear(); else { L.cur.g = L.flashMean(f, a, f.t, TAU_CLOUD, 1); L.cur.line = f.cg ? L.flashMean(f, a, f.t, TAU_LINE, 0.5) : 0; }
+      if (f.t > f.end) L.clear(); else { L.cur.g = L.flashMean(f, a, f.t, TAU_CLOUD, 1); L.cur.line = L.lineMean(f, a, f.t); }
       dirty = true;
     }
     return dirty;
   };
+  var KIND_LABEL = { cg: 'cloud to ground', pcg: 'positive, to the ground', ic: 'inside the cloud', crawler: 'crawling under the cloud', air: 'cloud to air' };
+  L.where = function (th) { return KIND_LABEL[th.kind] + ', ' + th.km.toFixed(th.km < 10 ? 1 : 0) + ' km ' + (GC.compass ? GC.compass(th.bearing) : Math.round(th.bearing) + '°') + (th.up > 0.05 ? ', up to ' + th.up.toFixed(1) + ' km high' : ''); };
   L.pill = function (now) {
     var th = L.th; if (!th) return '';
-    if (!th.heard) return now < th.t0 + 6000 ? ' · ⚡ ' + th.km.toFixed(0) + ' km away, too far to hear' : '';
+    if (!th.heard) return now < th.t0 + 6000 ? ' · ⚡ ' + L.where(th) + ', too far to hear' : '';
     if (now > th.at + 1500) return '';
-    return ' · ⚡ ' + th.km.toFixed(0) + ' km away, thunder ' + (now < th.at ? 'in ' + Math.ceil((th.at - now) / 1000) + ' s' : 'now');
+    return ' · ⚡ ' + L.where(th) + ', thunder ' + (now < th.at ? 'in ' + Math.ceil((th.at - now) / 1000) + ' s' : 'now');
+  };
+  // Screen shake when the thunder arrives (research/lightning/05): degrees to add to the camera's yaw and pitch. Made-up falloff: 0.9 degrees at 0.2 km, e-fold every 1.1 km, following the sound's own envelope.
+  L.shakeAmp = function (km) { var a = 0.9 * Math.exp(-(km - 0.2) / 1.1); return km < 5 && a > 0.02 ? Math.min(a, 1.2) : 0; };
+  L.shake = function (now) {
+    var th = L.th, on = GC.settings && +GC.settings.shake !== 0 && !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!th || !on || !th.heard || !th.env) return [0, 0];
+    var tau = (now - th.at) / 1000, A = L.shakeAmp(th.km); if (A <= 0 || tau < 0 || tau > th.len) return [0, 0];
+    var e = th.env[Math.min(th.env.length - 1, Math.floor(tau / 0.1))] || 0, k = A * e * Math.min(1, tau / 0.05);
+    return [k * Math.sin(2 * Math.PI * 7 * tau + th.ph[0]), 0.8 * k * Math.sin(2 * Math.PI * 11 * tau + th.ph[1])];
   };
   L.info = function () {
     var f = L.fl, fr = L.R && GC.state && GC.state.frame && GC.state.frame.ph && GC.state.frame.ph.lightning;
-    return { on: !!f, cg: f ? f.cg : null, km: f ? +f.km.toFixed(2) : null, hd: f ? +f.hd.toFixed(2) : null, seed: f ? f.seed : null, t: f ? +f.t.toFixed(3) : null, hold: L.hold,
+    var th = L.th;
+    return { on: !!f, cg: f ? f.cg : null, kind: f ? f.kind : null, grow: f ? +f.grow.toFixed(3) : null, where: th ? { east: +th.east.toFixed(2), north: +th.north.toFixed(2), up: +th.up.toFixed(2), bearing: +th.bearing.toFixed(0) } : null, km: f ? +f.km.toFixed(2) : null, hd: f ? +f.hd.toFixed(2) : null, seed: f ? f.seed : null, t: f ? +f.t.toFixed(3) : null, hold: L.hold,
       strokes: f ? f.P.length : 0, glow: +L.cur.g.toFixed(3), line: +L.cur.line.toFixed(3), rate: fr ? +fr.rate.toFixed(2) : null, cgFrac: fr ? +fr.cgFrac.toFixed(3) : null,
       ratio: fr ? +fr.ratio.toFixed(2) : null, thunder: L.th ? { km: +L.th.km.toFixed(2), delay: +L.th.delay.toFixed(1), heard: L.th.heard, len: +L.th.len.toFixed(1) } : null };
   };
-  // Debug hook (not a button): GC.flash({ type: 'cg' | 'ic', km, az: 'view' | degrees, seed, t, hold, sound }). hold freezes the light curve at t seconds (default 0: the first stroke's peak), so the still view redraws sharp with the flash on.
+  // Debug hook (not a button): GC.flash({ type: 'cg' | 'pcg' | 'ic' | 'crawler' | 'air', km, az: 'view' | degrees, seed, t, hold, sound, progress (0..1: freeze a growing channel part way) }). hold freezes the light curve at t seconds (default 0: the first stroke's peak), so the still view redraws sharp with the flash on.
   // Without hold it plays once at real speed. GC.flash.clear() removes it.
   GC.flash = function (o) {
     o = o || {}; var S = GC.state, R = GC.Renderer, fr = S.frame && S.frame.ph && S.frame.ph.lightning || { T: 20, cgFrac: 0.2, base: 1.5 };
@@ -232,8 +301,8 @@
   GC.Phenomena.register({
     id: 'lightning', name: 'Lightning and thunder',
     // uFlashG: cloud glow, times the cloud's ambient light. uFlashPos: the flash on the ground (km east, km south of the camera). uFlashB: (points in uBolt, line brightness, 0 CG / 1 IC, height of the glow's centre in km).
-    // uFlashCone: direction of the bolt and cos of its half angle (the early out). uFlashT: the colour of the light. uBolt: the channel, (x, y, z) km from the camera, w < 0 starts a strand, |w| its brightness.
-    uniforms: { uFlashG: 'float', uFlashPos: 'vec2', uFlashB: 'vec4', uFlashCone: 'vec4', uFlashT: 'vec3', uBolt: 'vec4[' + NB + ']' },
+    // uFlashCone: direction of the bolt and cos of its half angle (the early out). uFlashT: the colour of the light. uBolt: the channel, (x, y, z) km from the camera, w < 0 starts a strand, |w| = brightness + 2 x (arrival step 0..63). uFlashP: the growth so far, in the same steps (63 = all of it).
+    uniforms: { uFlashG: 'float', uFlashPos: 'vec2', uFlashB: 'vec4', uFlashCone: 'vec4', uFlashT: 'vec3', uFlashP: 'float', uBolt: 'vec4[' + NB + ']' },
     glsl: {
       funcs: `
 // Light a flash adds to cloud or rain at (xz relative to the camera, height h above the sea): a ratio of the thing's own ambient light, widest for a cloud flash (1/e radius 5.5 km, IC 8 km).
@@ -252,13 +321,15 @@ vec3 boltCh(vec3 rd, float tMax) {
   for (int i = 0; i < ${NB - 1}; i++) {
     if (float(i) + 1.0 >= uFlashB.x) break;
     vec4 b = uBolt[i + 1]; if (b.w < 0.0) continue;
+    float tq = floor(b.w * 0.5); float wgt = b.w - 2.0 * tq;                       // the leader has to have reached this point (CG channels have tq 0: all at once)
+    if (tq > uFlashP) continue;
     vec3 A = uBolt[i].xyz; vec3 e = b.xyz - A;
     float ee = dot(e, e); float de = dot(rd, e); float dA = dot(rd, A);
     float s = clamp((de * dA - dot(e, A)) / max(ee - de * de, 1.0e-8), 0.0, 1.0);
     vec3 Pp = A + s * e; float t = dot(rd, Pp);
     if (t <= 0.0 || t > tMax) continue;
     vec3 q = Pp - t * rd; float d2 = dot(q, q); float w = 0.002 + t * uPix * 0.75;
-    float v = b.w * (exp(-d2 / (w * w)) + 0.02 * exp(-d2 / (w * w * 25.0)));
+    float v = wgt * (1.0 + 1.6 * smoothstep(uFlashP - 4.0, uFlashP, tq) * step(uFlashP, 62.5)) * (exp(-d2 / (w * w)) + 0.02 * exp(-d2 / (w * w * 25.0)));     // the head of a growing channel is brighter
     if (v > g) { g = v; tb = t; }
   }
   return uFlashT * g * uFlashB.y * 5.0 / max(uExposure, 0.3) * exp(-tb * uFogK);
@@ -281,8 +352,8 @@ vec3 boltCh(vec3 rd, float tMax) {
         var k = code >= 99 ? 2.5 : code === 96 ? 1.8 : 1;
         c.R.push({ icon: '⚡', head: 'Lightning', text: '✅ ' + (hand ? 'Set by hand in the Weather maker: the data has no thunderstorm, so this is drawn as a quiet storm (about ' + rate.toFixed(1) + ' flashes a minute). ' :
           'the data allows it: ' + (storm ? 'thunderstorm code ' + code : 'very unstable air with rain') + ', CAPE ' + Math.round(cape) + ' J/kg and ' + P.toFixed(1) + ' mm in the hour, so about ' + (rate < 10 ? rate.toFixed(1) : Math.round(rate)) + ' flashes a minute (rule: 0.4 × CAPE in kJ/kg × rain in mm/h, up to 40' + (k > 1 ? ', × ' + k + ' for hail' : '') + '). ') +
-          'About 1 flash in ' + (1 + Z).toFixed(0) + ' reaches the ground at this latitude; the rest stay inside the cloud and light it from within, and the page draws them that way. ' +
-          'Made-up: where each flash strikes, which kind it is, the branching shape of the channel, the number of strokes, and the sound. No weather feed reports these. ' +
+          'About 1 flash in ' + (1 + Z).toFixed(0) + ' reaches the ground at this latitude; the rest stay in the cloud: most light it from within, some run along its base (a crawler grows at about 260 km/s) and a few end in clear air; the page draws them all. About 1 ground flash in 10 is positive, one long stroke that can land far from the rain. ' +
+          'Made-up: where each flash strikes, which kind it is (the shares of crawler and cloud-to-air flashes are guesses), the branching shape of the channel, the number of strokes, and the sound. No weather feed reports these. ' +
           'Thunder comes about 3 seconds per kilometre after the flash (a little faster in warm air) and is not heard beyond about ' + GC.Audio.phys.HEARD_KM + ' km: those flashes are seen only (so-called "heat lightning"). ' +
           'Flashes are hard to see in daylight: the glow is measured against the cloud\'s own light, so it shows at dusk and at night; the bolt itself stays visible. ' + NOTE });
       } else if (c.covLow > 0.3 || P > 0.3 || cape > 800) {
@@ -292,7 +363,7 @@ vec3 boltCh(vec3 rd, float tMax) {
     },
 
     frame: function (st, c, simT) {
-      var f = L.fl, R = L.R || { cam: { x: 0, z: 0, alt: 0.002 } }, cam = R.cam, out = { rate: st.rate, cgFrac: st.cgFrac, T: st.T, ov: st.ov, base: st.base, ratio: 0, uFlashG: 0, uFlashPos: [0, 0], uFlashB: [0, 0, 0, 3], uFlashCone: [0, 1, 0, -1], uFlashT: [0.78, 0.84, 1.0] };
+      var f = L.fl, R = L.R || { cam: { x: 0, z: 0, alt: 0.002 } }, cam = R.cam, out = { rate: st.rate, cgFrac: st.cgFrac, T: st.T, ov: st.ov, base: st.base, ratio: 0, uFlashG: 0, uFlashPos: [0, 0], uFlashB: [0, 0, 0, 3], uFlashP: 63, uFlashCone: [0, 1, 0, -1], uFlashT: [0.78, 0.84, 1.0] };
       if (!f) return out;
       var el = GC.Sun.pos(c.ms + simT * 1000, c.place.lat, c.place.lon).el, ratio = L.ratio(el, f.cg), dx = f.x - cam.x, dz = f.z - cam.z, km = Math.hypot(dx, dz);
       out.ratio = ratio;
@@ -300,18 +371,19 @@ vec3 boltCh(vec3 rd, float tMax) {
       out.uFlashPos = [dx, dz];
       var warm = clamp((km - 8) / 40, 0, 1);                                  // far flashes are warmer: the air has taken the blue (the page's haze adds more)
       out.uFlashT = [0.78 + 0.22 * warm, 0.84 - 0.06 * warm, 1.0 - 0.45 * warm];
-      out.uFlashB = [0, 0, f.cg ? 0 : 1, f.cg ? 3.0 : 6.0];
-      if (f.cg && L.cur.line > 0.002) {
+      out.uFlashB = [0, 0, f.cg ? 0 : 1, f.cg ? 3.0 : f.vis ? f.base + 0.5 : 6.0]; out.uFlashP = 63;
+      if (f.vis && L.cur.line > 0.002) {
         var pts = L.shaderPoints(f.tree, f.base), n = Math.min(pts.length, NB), arr = L.boltArr || (L.boltArr = new Float32Array(4 * NB)), i, sx = 0, sy = 0, sz = 0, dirs = [], mx = 0;
         for (i = 0; i < n; i++) {
           var p = pts[i].p, X = dx + p[0], Z = dz + p[2], Y = f.gF + p[1] - (X * X + Z * Z) / (2 * 6371) - cam.alt, l = Math.sqrt(X * X + Y * Y + Z * Z) || 1;
-          arr[4 * i] = X; arr[4 * i + 1] = Y; arr[4 * i + 2] = Z; arr[4 * i + 3] = pts[i].w; dirs.push([X / l, Y / l, Z / l]); sx += X / l; sy += Y / l; sz += Z / l;
+          arr[4 * i] = X; arr[4 * i + 1] = Y; arr[4 * i + 2] = Z; arr[4 * i + 3] = (pts[i].w < 0 ? -1 : 1) * (Math.abs(pts[i].w) + 2 * pts[i].tq); dirs.push([X / l, Y / l, Z / l]); sx += X / l; sy += Y / l; sz += Z / l;
         }
         var sl = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1, cx = sx / sl, cy = sy / sl, cz = sz / sl, cmin = 1;
         for (i = 0; i < n; i++) cmin = Math.min(cmin, dirs[i][0] * cx + dirs[i][1] * cy + dirs[i][2] * cz);
         var half = Math.acos(clamp(cmin, -1, 1)) + 0.08;
         out.uFlashCone = [cx, cy, cz, half > 1.5 ? -1 : Math.cos(half)];
-        out.uBolt = arr; out.uFlashB = [n, L.cur.line * LINE_GAIN, 0, 3.0];
+        out.uBolt = arr; out.uFlashB = [n, L.cur.line * LINE_GAIN, f.cg ? 0 : 1, f.cg ? 3.0 : f.base + 0.5];
+        out.uFlashP = f.pFix != null ? f.pFix : f.grow > 0 && !f.hold ? clamp(63 * f.t / f.grow, 0, 63) : 63;
       }
       return out;
     },
@@ -328,7 +400,16 @@ vec3 boltCh(vec3 rd, float tMax) {
         wx: GC.wx({ low: 0.6, high: 0.5, code: 95, cape: 2000, t: 22, td: 17, precip: 2 }) },
       { id: 'lightning-anvil', icon: '⛈️', name: 'Anvil, rain and lightning at night', level: 'Ground to the top of the weather', sun: 'el-20', ov: { lightning: true, stormKm: 8, stormAz: 'view', precipShare: 0.8, shuffle: 11 }, cam: { alt: 0.002, pitch: 20, toward: 'away' },
         text: 'A thunderstorm 8 km away at night: the anvil spreads out in the lit sky, rain hangs under the base, flashes light up cloud and rain by turns, bolts reach down through the rain and thunder rolls in 23 seconds later.',
-        wx: GC.wx({ low: 0.75, high: 0.6, code: 99, cape: 3400, t: 28, td: 22, precip: 9, gust: 24, w300: { s: 40, d: 250 } }) }
+        wx: GC.wx({ low: 0.75, high: 0.6, code: 99, cape: 3400, t: 28, td: 22, precip: 9, gust: 24, w300: { s: 40, d: 250 } }) },
+      { id: 'lightning-crawler', icon: '🕷️', name: 'Crawler: lightning along the cloud base', level: 'Low and high', sun: 'el-20', ov: { lightning: true, stormKm: 6, stormAz: 'view', flashType: 'crawler', precipShare: 0.3, shuffle: 11 }, cam: { alt: 0.002, pitch: 16, toward: 'away' },
+        text: 'Spider lightning, or an anvil crawler: a branching channel that runs sideways under the cloud base for tens of kilometres and grows across the sky at about 260 km a second (a few hundredths of a second for each ten kilometres), with a flicker as it goes. It comes late in a big storm, from the wide layer of charge in the spreading anvil. The thunder is a long rolling rumble because the channel is long. The shape and the speed are modelled from measurements; where and when it forms is made up.',
+        wx: GC.wx({ low: 0.7, high: 0.65, code: 95, cape: 2600, t: 26, td: 20, precip: 3, gust: 18, w300: { s: 40, d: 250 } }) },
+      { id: 'lightning-cloud-air', icon: '〰️', name: 'A flash from the cloud into clear air', level: 'Low', sun: 'el-20', ov: { lightning: true, stormKm: 5, stormAz: 'view', flashType: 'air', precipShare: 0.3, shuffle: 11 }, cam: { alt: 0.002, pitch: 16, toward: 'away' },
+        text: 'A cloud-to-air flash: a channel leaves the cloud base, bends through the air beside the storm and stops in mid-air without reaching the ground. They are common in the clear air at the edge of a storm and often taken for a bolt that missed.',
+        wx: GC.wx({ low: 0.7, high: 0.65, code: 95, cape: 2600, t: 26, td: 20, precip: 3, gust: 18, w300: { s: 40, d: 250 } }) },
+      { id: 'lightning-positive', icon: '➕', name: 'Positive flash far from the rain', level: 'Ground to the anvil', sun: 'dusk', ov: { lightning: true, stormKm: 8, stormAz: 'view', flashType: 'pcg', precipShare: 0.3, shuffle: 5 }, cam: { alt: 0.002, pitch: 14, toward: 'away' },
+        text: 'About one ground flash in ten is positive: a single stroke with a long continuing current, from the top of the storm or its anvil. It can land more than 25 miles (40 km) from the rain, out of a sky that looks clear overhead: the "bolt from the blue". Here it lands 8 to 20 km from the storm.',
+        wx: GC.wx({ low: 0.6, high: 0.5, code: 96, cape: 3000, t: 26, td: 21, precip: 6, gust: 20 }) }
     ]
   });
 })();

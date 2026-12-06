@@ -760,6 +760,26 @@
 
   // ---------- the frame loop ----------
   var last = 0, acc = 0, accN = 0, uiT = 0, figCv = null, figCtx = null;
+
+  // ---------- walking joystick (lower left, only on the ground): forward, back, left, right ----------
+  var JOY = { x: 0, y: 0, on: false };
+  function initJoy() {
+    var el = $('joy'), kn = $('joyKnob'), R0 = 38;
+    function set(e) {
+      var b = el.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2), d = Math.hypot(dx, dy);
+      if (d > R0) { dx *= R0 / d; dy *= R0 / d; }
+      JOY.x = dx / R0; JOY.y = -dy / R0; kn.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    }
+    function end() { JOY.on = false; JOY.x = JOY.y = 0; kn.style.transform = ''; scheduleCommit(300); }
+    el.addEventListener('pointerdown', function (e) { JOY.on = true; el.setPointerCapture(e.pointerId); set(e); e.preventDefault(); });
+    el.addEventListener('pointermove', function (e) { if (JOY.on) set(e); });
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  }
+  function joyStep(dt) {                                  // up to 12 m/s at full tilt, scaled by the zoom
+    var show = !!S.onGround; if ($('joy').hidden === show) $('joy').hidden = !show;
+    if (!JOY.on || !show || (!JOY.x && !JOY.y)) return;
+    moveBy(-JOY.x, JOY.y, 0.012 * dt * (R.cam.fov / 70)); S.dirty = true; scheduleCommit(900);
+  }
   function tick(now) {
     requestAnimationFrame(tick);
     var dt = Math.min((now - last) / 1000, 0.25); if (!last) dt = 0; last = now;
@@ -778,7 +798,9 @@
       if (O.turned >= 720) setTurning(false);            // twice around, then wait
       if (!S.playing) { acc += dt * 1000; accN++; if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; } }
     }
+    joyStep(dt);
     if (GC.Lightning.step(dt, now, S, R, S.playing)) S.dirty = true;       // flashes: rate rule, light curve, thunder (js/phenomena/lightning.js)
+    var shk = GC.Lightning.shake(now); if (shk[0] || shk[1] || R.shakeYaw || R.shakePitch) { R.shakeYaw = shk[0]; R.shakePitch = shk[1]; S.dirty = true; }        // thunder shakes the view when it is near
     if (!S.dirty) {
       // Nothing is moving: after a short pause, redraw the still view sharp, one strip per frame.
       if (S.playing || S.sharp) return;
@@ -841,7 +863,7 @@
   };
 
   function start() {
-    initPanels(); GC.Notes.init(); initGear(); GC.Cloud.init(); initPlace(); initMap(); initMaker(); initAdjust(); initBar(); initExport();
+    initPanels(); GC.Notes.init(); initGear(); GC.Cloud.init(); initPlace(); initMap(); initMaker(); initAdjust(); initBar(); initExport(); initJoy();
     if (!R.init($('sky'))) { $('noGl').hidden = false; setPill('sample', '⚠️ No 3-D'); return; }
     initLook(); applyRelief(); R.cloudsOn = +GC.settings.clouds; R.onWorld = function () { S.dirty = true; };
     var lastUsed = GC.store.get('gc.last', null);

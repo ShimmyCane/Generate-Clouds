@@ -225,7 +225,7 @@
   };
 
   function setCam() {
-    var y = GC.rad(R.cam.yaw), p = GC.rad(R.cam.pitch);
+    var y = GC.rad(R.cam.yaw + (R.shakeYaw || 0)), p = GC.rad(R.cam.pitch + (R.shakePitch || 0));         // the shake of near thunder (js/phenomena/lightning.js), degrees
     var f = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
     var r = new THREE.Vector3(Math.cos(y), 0, Math.sin(y));
     U.uCamF.value.copy(f); U.uCamR.value.copy(r); U.uCamU.value.crossVectors(r, f);
