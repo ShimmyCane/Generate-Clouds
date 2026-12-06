@@ -62,7 +62,7 @@ uniform sampler2D uRegion2;      // 9 x 9 cloud cover, 250 km apart
 uniform vec4 uFine;              // half-width of the fine map km (0 = none), relief exaggeration
 uniform vec4 uReg2;              // weight, half-width km
 uniform vec4 uSea2;              // wave frequency rad/m (0 = from the wind), tide km
-uniform vec3 uWorldP;            // camera column: latitude, longitude (radians), world map ready 0 or 1, or 2 when there is no height data
+uniform vec3 uWorldP;            // camera column: latitude, longitude (radians), world map ready 0 or 1
 uniform sampler2D uStars;        // the bright stars now: north at the left and right edges, zenith at the top, 2048 x 1024
 uniform float uStarsOn;          // 1 when the star picture is loaded
 uniform sampler2D uSat;          // cloud cover of the whole Earth from a satellite picture, 720 x 360, north at the top, red = cover
@@ -83,6 +83,11 @@ const vec3 BO = vec3(0.650e-3, 1.881e-3, 0.085e-3);
 const float BM = 3.996e-3;
 float gHn; float gT; float gLay; float gMask; float gRaw;
 
+// A cloud-cover grid read with smooth corners, so the 100 km and 250 km cells do not show as blocks or squares.
+vec4 regTex(sampler2D t, vec2 uv, float n) {
+  vec2 p = uv * n - 0.5; vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return texture2D(t, (i + 0.5 + f) / n);
+}
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 
@@ -182,12 +187,12 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   // Cover changes across the region (weather data around the place), and with distance beyond it.
   float az = A.z;
   if (uReg2.x > 0.0) {                         // the wide data (2000 km, 250 km apart); beyond it, back to the place's own cover
-    vec4 rg2 = texture2D(uRegion2, w / (2.0 * uReg2.y) + 0.5);
-    az = mix(az, pow(gLay < 0.5 ? rg2.r : rg2.g, 0.85), uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, max(abs(w.x), abs(w.y)))));
+    vec4 rg2 = regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0);
+    az = mix(az, pow(gLay < 0.5 ? rg2.r : rg2.g, 0.85), uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, length(w))));
   }
   if (uReg.x > 0.0) {                          // the close data covers 500 km; beyond it, fade back
-    vec4 rg = texture2D(uRegion, w / (2.0 * uReg.y) + 0.5);
-    az = mix(az, pow(gLay < 0.5 ? rg.r : rg.g, 0.85), uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, max(abs(w.x), abs(w.y)))));
+    vec4 rg = regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0);
+    az = mix(az, pow(gLay < 0.5 ? rg.r : rg.g, 0.85), uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
   }
   if (uReg.z > 0.0) az = clamp(az * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0023 + uSeed.xy, uSeed.z)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
   if (uSatW > 0.0) az = mix(az, pow(satCover(p.xz), 0.85), uSatW);      // from space, the satellite picture sets the cover
@@ -309,8 +314,8 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
     if (pm > 0.0) n = mix(n, 0.35 + 0.5 * fbm2(vec3(u0 * 0.9, uEvolve) + uSeed), pm);
   }
   float cover = uC.y;
-  if (uReg2.x > 0.0) cover = mix(cover, texture2D(uRegion2, w / (2.0 * uReg2.y) + 0.5).b, uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, max(abs(w.x), abs(w.y)))));
-  if (uReg.x > 0.0) cover = mix(cover, texture2D(uRegion, w / (2.0 * uReg.y) + 0.5).b, uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, max(abs(w.x), abs(w.y)))));
+  if (uReg2.x > 0.0) cover = mix(cover, regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0).b, uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, length(w))));
+  if (uReg.x > 0.0) cover = mix(cover, regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0).b, uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
   if (uReg.z > 0.0) cover = clamp(cover * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0019 + uSeed.yx, 4.0)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
   if (uSatW > 0.0) cover = mix(cover, satCover(p.xz), uSatW);
   float thr = mix(0.78, 0.28, cover);
@@ -367,12 +372,11 @@ float worldWater(vec2 xz) {                                       // 1 for ocean
 // Ground texture at a point: x = height km above the sea, y = land (1) or water (0). Coarse map, fine map near the place, the world beyond.
 vec2 groundTex(vec2 xz) {
   vec2 w = xz + uCamXZ; vec4 tx = texture2D(uTerrain, w / (2.0 * uTerr.x) + 0.5);
-  float edge = max(abs(w.x), abs(w.y));
+  float edge = length(w);
   if (uFine.x > 0.0) {
     float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, edge);
     if (wf > 0.0) { vec4 tf = texture2D(uTerrainF, w / (2.0 * uFine.x) + 0.5); tx.r = mix(tx.r, tf.r, wf); tx.g = mix(tx.g, tf.g, wf); }
   }
-  if (uWorldP.z > 1.5) { float wl = 1.0 - worldWater(xz); tx.g = wl; tx.r *= wl; }          // made-up rolling land: only where the Earth picture has land, so no square shows from above
   if (uWorldP.z > 0.5) {
     float far = smoothstep(0.85 * uTerr.x, uTerr.x * 1.02, edge);
     if (far > 0.0) { tx.g = mix(tx.g, 1.0 - worldWater(xz), far); tx.r *= 1.0 - far; }
@@ -471,7 +475,7 @@ vec3 landColor(vec3 pl, float t) {
   float swFoam = smoothstep(swEdge - 0.02, swEdge, mask) * smoothstep(swEdge + 0.006, swEdge, mask) * lace * sandy;
   c = mix(c, vec3(0.8, 0.82, 0.84), clamp(swFoam * 0.9, 0.0, 0.7));
   if (uOsmOn > 0.5 && uFine.x > 0.0) {                              // the map's own colours near the place (woods, grass, water, streets)
-    float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, max(abs(w.x), abs(w.y)));
+    float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, length(w));
     if (wf > 0.0) c = mix(c, pow(texture2D(uOsm, w / (2.0 * uFine.x) + 0.5).rgb, vec3(2.2)) * 0.5, wf);
   }
   // a built-up patch around a city, with lights at night
@@ -482,7 +486,7 @@ vec3 landColor(vec3 pl, float t) {
   float sh = cloudShadow(pl);
   vec3 col = c * 1.2 * (uSun0 * max(dot(n, uKeyDir), 0.0) * sh * 0.32 + uAmbTop * (0.55 + 0.45 * n.y));
   col += vec3(1.0, 0.72, 0.38) * 0.0035 * urban * uNight * step(0.82, hash12(floor(w * 46.0)));
-  float outside = smoothstep(0.7 * uTerr.x, uTerr.x, max(abs(w.x), abs(w.y)));
+  float outside = smoothstep(0.7 * uTerr.x, uTerr.x, length(w));
   if (outside > 0.0 && uWorldP.z > 0.5) {                          // far from the place: the real Earth, lit by the sun
     vec3 wc = pow(worldTex(pl.xz), vec3(2.2)) * (0.86 + 0.28 * noise(vec3(w * 0.45, 5.0)));
     float yy = sqrt(max(RE * RE - dot(pl.xz, pl.xz), 1.0)); vec3 uu = normalize(vec3(pl.x, yy, pl.z));

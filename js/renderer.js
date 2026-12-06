@@ -243,7 +243,7 @@
     U.uFine.value.set(R.fineSpan, R.exag, 0, 0); U.uSea2.value.set(F.sea[3] || 0, F.sea[4] || 0, 0, 0);
     U.uReg2.value.set(F.regionMix * R.region2On, 1125, 0, 0);
     var lat0 = GC.clamp(R.place.lat - R.cam.z / 111.19, -89.9, 89.9), lon0 = R.place.lon + R.cam.x / (111.19 * Math.max(Math.cos(GC.rad(R.place.lat)), 0.05));
-    U.uWorldP.value.set(GC.rad(lat0), GC.rad(lon0), R.worldOn * ((GC.Terrain.source === 'made-up' || GC.Terrain.source === 'none') ? 2 : 1));        // 2: no height data, so the land follows the Earth picture
+    U.uWorldP.value.set(GC.rad(lat0), GC.rad(lon0), R.worldOn);
     U.uSatW.value = R.satW || 0; U.uStarsOn.value = R.starsOn ? 1 : 0; U.uOsmOn.value = R.osmOn ? 1 : 0;
     U.uWindOn.value = R.windOn ? (R.windW || 0) : 0; U.uWindT.value = R.windT || 0;
     U.uClock.value = performance.now() / 1000;      // wall-clock seconds: the stars twinkle in any view

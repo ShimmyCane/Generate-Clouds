@@ -232,6 +232,9 @@
       var cl = ov.low != null ? covLow : clamp(covLow + (nxt.low - wx.low) * f, 0, 1);
       var cm = !midOn ? 0 : ov.mid != null ? covMid : clamp(covMid + (nxt.mid - wx.mid) * f, 0, 1);
       cm = Math.min(cm, midCap);
+      // A windy place has few clouds of the broken fair-weather kind: the strong, mixed air carries them off. Not in rain or storm, and not when the data says overcast (cover above 0.85); set by hand, left as set.
+      var windy = sstep(10, 22, wx.wind.s) * (pKind || storm ? 0 : 1);
+      if (ov.low == null && windy > 0 && cl < 0.85) cl *= 1 - 0.55 * windy;
       var ch = ov.high != null ? covHigh : clamp(covHigh + (nxt.high - wx.high) * f, 0, 1);
       var grey = function (c, k) { var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return c.map(function (v) { return v + (l - v) * k; }); };
       // The light that reaches each layer comes from the Sun, or, once the Sun is well down, from the Moon (js/moon.js, js/phenomena/moon.js).

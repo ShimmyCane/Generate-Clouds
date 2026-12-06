@@ -75,3 +75,9 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - Shoreline: wet sand, a swash that runs up and back, lacy foam edge, only on low sand. Checked offline only (coarse Earth picture); needs a look with real height data.
 - Rain leans to the side the wind blows toward as seen from the view (`uLean`); drop speeds vary per column; heavy rain thins the low cloud and shrinks the rain cells through the hour (a fitted rule).
 - Video: time-lapse WebM at up to 4K, frames drawn in tiles then recorded at 24 fps (Save pictures panel). Tested at 320x180 only.
+
+## Squares and true ground (0.9.10)
+- Cause of the squares: the regional cloud grids (5x5, 9x9) and the height maps faded by the square distance and were read with plain bilinear. Now the fades are radial and the cloud grids are read with smooth corners (`regTex`).
+- Without height data the made-up land keeps the real coast from the Earth picture (sea where it is water), on the CPU, so the camera floor and the shader agree. With data the ground is exact.
+- Windy places: broken fair-weather low cloud is thinned (up to 55% at 22 m/s), but never in rain, storm or overcast, and not when set by hand. A fitted rule.
+- Not checked: the cloud squares with live regional data (the test is offline); a desert place.
