@@ -43,6 +43,7 @@ uniform int uSteps; uniform int uLSteps; uniform vec3 uMS;
 uniform vec4 uTerr;              // half-width of the terrain map km, highest point km, snow line km, dryness 0..1
 uniform vec2 uCity;              // how built-up the place is 0..1, (unused)
 uniform int uTSteps; uniform float uTGrow;                       // terrain: steps, growth of the step with distance
+uniform float uLean;             // 1 if the wind blows toward the right of the view, -1 toward the left, 0 along it
 uniform vec4 uSea;               // wave height km, clock s, wind heading (radians), wind m/s
 uniform vec4 uReg;               // weight of the regional data, half-width km, far-away variety, (unused)
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
@@ -61,7 +62,7 @@ uniform sampler2D uRegion2;      // 9 x 9 cloud cover, 250 km apart
 uniform vec4 uFine;              // half-width of the fine map km (0 = none), relief exaggeration
 uniform vec4 uReg2;              // weight, half-width km
 uniform vec4 uSea2;              // wave frequency rad/m (0 = from the wind), tide km
-uniform vec3 uWorldP;            // camera column: latitude, longitude (radians), world map ready 0 or 1
+uniform vec3 uWorldP;            // camera column: latitude, longitude (radians), world map ready 0 or 1, or 2 when there is no height data
 uniform sampler2D uStars;        // the bright stars now: north at the left and right edges, zenith at the top, 2048 x 1024
 uniform float uStarsOn;          // 1 when the star picture is loaded
 uniform sampler2D uSat;          // cloud cover of the whole Earth from a satellite picture, 720 x 360, north at the top, red = cover
@@ -371,6 +372,7 @@ vec2 groundTex(vec2 xz) {
     float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, edge);
     if (wf > 0.0) { vec4 tf = texture2D(uTerrainF, w / (2.0 * uFine.x) + 0.5); tx.r = mix(tx.r, tf.r, wf); tx.g = mix(tx.g, tf.g, wf); }
   }
+  if (uWorldP.z > 1.5) { float wl = 1.0 - worldWater(xz); tx.g = wl; tx.r *= wl; }          // made-up rolling land: only where the Earth picture has land, so no square shows from above
   if (uWorldP.z > 0.5) {
     float far = smoothstep(0.85 * uTerr.x, uTerr.x * 1.02, edge);
     if (far > 0.0) { tx.g = mix(tx.g, 1.0 - worldWater(xz), far); tx.r *= 1.0 - far; }
@@ -459,6 +461,15 @@ vec3 landColor(vec3 pl, float t) {
   c = mix(c, mix(vec3(0.22, 0.21, 0.20), vec3(0.34, 0.31, 0.27), v2), smoothstep(0.16, 0.42, slope + (h - (uTerr.z - 1.5)) * 0.15));   // rock
   c = mix(c, vec3(0.82, 0.85, 0.90), smoothstep(-0.25, 0.25, h - uTerr.z + (v - 0.5) * 0.5) * (1.0 - smoothstep(0.45, 0.7, slope)));    // snow
   c = mix(c, vec3(0.62, 0.55, 0.38), (1.0 - smoothstep(0.008, 0.04, h)) * (1.0 - smoothstep(0.64, 0.86, mask)));                        // beach
+  // the water line is not a straight cut: wet sand, and a wave that runs up the beach and slides back (the swash) with a lacy foam edge
+  float swPh = 0.5 + 0.5 * sin(uSea.y * 0.9 - mask * 14.0 + noise(vec3(w * 3.0, 2.0)) * 5.0);        // runs in, then back
+  float swEdge = 0.5 + (0.03 + 0.1 * swPh) * (0.5 + uSea.x * 3.0);                                    // how far up the sand the water reaches (mask units)
+  float sandy = (1.0 - smoothstep(0.64, 0.86, mask)) * (1.0 - smoothstep(0.006, 0.03, h));          // only on the low sand, not on the grass behind it
+  float wet = (1.0 - smoothstep(swEdge, swEdge + 0.12, mask)) * sandy;
+  c = mix(c, c * vec3(0.42, 0.40, 0.38), wet);                                                         // wet sand is darker
+  float lace = smoothstep(0.55, 0.85, noise(vec3(w * 28.0, uSea.y * 0.2)));
+  float swFoam = smoothstep(swEdge - 0.02, swEdge, mask) * smoothstep(swEdge + 0.006, swEdge, mask) * lace * sandy;
+  c = mix(c, vec3(0.8, 0.82, 0.84), clamp(swFoam * 0.9, 0.0, 0.7));
   if (uOsmOn > 0.5 && uFine.x > 0.0) {                              // the map's own colours near the place (woods, grass, water, streets)
     float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, max(abs(w.x), abs(w.y)));
     if (wf > 0.0) c = mix(c, pow(texture2D(uOsm, w / (2.0 * uFine.x) + 0.5).rgb, vec3(2.2)) * 0.5, wf);
@@ -634,7 +645,7 @@ vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
 }
 // Drops and flakes close to the lens.
 float nearDrops(vec2 sp) {
-  float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5);       // slant at the lens follows each gust
+  float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5) * uLean;       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
   if (snowy < 0.5) {
     // Rain: four depth layers, so near streaks are long, bright and quick and far ones short, faint and slow. Every streak has its own place in its cell,
@@ -645,7 +656,7 @@ float nearDrops(vec2 sp) {
       float ky = 0.035 + 0.03 * fl;                                      // cells are tall: the streak is the motion blur of a fall (near ones the longest)
       vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y * sc * ky);
       float colId = floor(g.x);
-      g.y += uSea.y * (8.0 - 1.6 * fl) * ky * 4.0 + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;      // own phase per column, fall speed by depth
+      g.y += uSea.y * (8.0 - 1.6 * fl) * ky * 4.0 * (0.7 + 0.6 * fract(sin(colId * 12.9 + fl * 4.1) * 437.5)) + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;      // own phase per column, fall speed by depth
       vec2 id = floor(g); vec2 f = fract(g);
       float h1 = hash12(id + fl * 17.0); float h2 = hash12(id + fl * 31.0 + 7.1); float h3 = hash12(id + fl * 5.0 + 3.3);
       float present = step(0.82 - 0.46 * uPrecip.y, h1);

@@ -68,3 +68,10 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - Each flash has an east/north/up position (`GC.Lightning.info().where`); thunder delay = nearest 3-D distance / speed of sound.
 - Screen shake follows the thunder envelope (0.9 deg at 0.2 km, 0 beyond 5 km); setting "Shake on thunder", off for reduced motion.
 - Seen in renders: crawler branches are too faint, lines too hard-white. Shake and stereo thunder not yet checked on a real GPU/speakers.
+
+## Studio notes round (0.9.10)
+- Panels and the bottom bar now minimise together after 10 s; the time lapse starts after the first sharp picture and 2 s without a touch.
+- Made-up land (no height data) now follows the Earth picture's land, so no square shows from above.
+- Shoreline: wet sand, a swash that runs up and back, lacy foam edge, only on low sand. Checked offline only (coarse Earth picture); needs a look with real height data.
+- Rain leans to the side the wind blows toward as seen from the view (`uLean`); drop speeds vary per column; heavy rain thins the low cloud and shrinks the rain cells through the hour (a fitted rule).
+- Video: time-lapse WebM at up to 4K, frames drawn in tiles then recorded at 24 fps (Save pictures panel). Tested at 320x180 only.

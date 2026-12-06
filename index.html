@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Generate Clouds</title>
-<link rel="stylesheet" href="css/style.css?v=0.9.9">
+<link rel="stylesheet" href="css/style.css?v=0.9.10">
 </head>
 <body data-panels="on">
 <div class="loadBar" id="loadBar" role="status" aria-label="Loading" hidden></div>
@@ -186,6 +186,22 @@
         </select>
       </label>
       <button class="btn wide" id="savePano" type="button">Save 360° panorama (PNG)</button>
+      <label class="field">Time-lapse video
+        <select id="vidSize">
+          <option value="1280x720">1280 × 720</option>
+          <option value="1920x1080" selected>1920 × 1080</option>
+          <option value="2560x1440">2560 × 1440</option>
+          <option value="3840x2160">3840 × 2160 (4K, slow)</option>
+        </select>
+      </label>
+      <label class="field">Video length
+        <select id="vidLen">
+          <option value="4">4 seconds</option>
+          <option value="8" selected>8 seconds</option>
+          <option value="16">16 seconds</option>
+        </select>
+      </label>
+      <button class="btn wide" id="saveVideo" type="button">Save time lapse (video, WebM)</button>
       <p class="hint" id="exportNote">Pictures are drawn at a higher quality than the moving view, at the moment shown on the time bar. The panorama is equirectangular (2:1), north in the middle, ready for a sky dome or HDRI slot.</p>
     </div>
   </section>
@@ -303,32 +319,32 @@
 <div id="errorsPanel" class="errorsPanel" hidden></div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/core.js?v=0.9.9"></script>
-<script src="js/sun.js?v=0.9.9"></script>
-<script src="js/moon.js?v=0.9.9"></script>
-<script src="js/presets.js?v=0.9.9"></script>
-<script src="js/weather.js?v=0.9.9"></script>
-<script src="js/skymodel.js?v=0.9.9"></script>
-<script src="js/terrain.js?v=0.9.9"></script>
-<script src="js/map.js?v=0.9.9"></script>
-<script src="js/audio.js?v=0.9.9"></script>
-<script src="js/phenomena.js?v=0.9.9"></script>
-<script src="js/bowdata.js?v=0.9.9"></script>
-<script src="js/phenomena/rainbow.js?v=0.9.9"></script>
-<script src="js/phenomena/crepuscular.js?v=0.9.9"></script>
-<script src="js/phenomena/twilight.js?v=0.9.9"></script>
-<script src="js/phenomena/moon.js?v=0.9.9"></script>
-<script src="js/phenomena/fog.js?v=0.9.9"></script>
-<script src="js/phenomena/lightning.js?v=0.9.9"></script>
-<script src="js/shader.js?v=0.9.9"></script>
-<script src="js/renderer.js?v=0.9.9"></script>
-<script src="js/config.js?v=0.9.9"></script>
-<script src="js/world.js?v=0.9.9"></script>
-<script src="js/notes.js?v=0.9.9"></script>
-<script src="js/cloud.js?v=0.9.9"></script>
-<script src="js/stars_data.js?v=0.9.9"></script>
-<script src="js/stars.js?v=0.9.9"></script>
-<script src="js/osm.js?v=0.9.9"></script>
-<script src="js/app.js?v=0.9.9"></script>
+<script src="js/core.js?v=0.9.10"></script>
+<script src="js/sun.js?v=0.9.10"></script>
+<script src="js/moon.js?v=0.9.10"></script>
+<script src="js/presets.js?v=0.9.10"></script>
+<script src="js/weather.js?v=0.9.10"></script>
+<script src="js/skymodel.js?v=0.9.10"></script>
+<script src="js/terrain.js?v=0.9.10"></script>
+<script src="js/map.js?v=0.9.10"></script>
+<script src="js/audio.js?v=0.9.10"></script>
+<script src="js/phenomena.js?v=0.9.10"></script>
+<script src="js/bowdata.js?v=0.9.10"></script>
+<script src="js/phenomena/rainbow.js?v=0.9.10"></script>
+<script src="js/phenomena/crepuscular.js?v=0.9.10"></script>
+<script src="js/phenomena/twilight.js?v=0.9.10"></script>
+<script src="js/phenomena/moon.js?v=0.9.10"></script>
+<script src="js/phenomena/fog.js?v=0.9.10"></script>
+<script src="js/phenomena/lightning.js?v=0.9.10"></script>
+<script src="js/shader.js?v=0.9.10"></script>
+<script src="js/renderer.js?v=0.9.10"></script>
+<script src="js/config.js?v=0.9.10"></script>
+<script src="js/world.js?v=0.9.10"></script>
+<script src="js/notes.js?v=0.9.10"></script>
+<script src="js/cloud.js?v=0.9.10"></script>
+<script src="js/stars_data.js?v=0.9.10"></script>
+<script src="js/stars.js?v=0.9.10"></script>
+<script src="js/osm.js?v=0.9.10"></script>
+<script src="js/app.js?v=0.9.10"></script>
 </body>
 </html>

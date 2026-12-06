@@ -114,3 +114,6 @@
 ## Notes review (open notes from the studio database)
 - Done: loading bar 3 px -> 8 px; walking joystick (lower left, only on the ground; shows, no errors; movement by drag not yet checked on a device).
 - Not done: panels incl. bottom bar minimise after 10 s; initial-view priority and 2 s deferred build; ground square from above; beach shoreline; rain direction vs wind and rain-cloud dissipation; high-resolution video export (no video export exists yet).
+
+## 0.9.10 (studio notes): to confirm on a device
+- Joystick drag, shoreline with real height data, rain lean when turning, rain-cell thinning, 4K video memory use.
