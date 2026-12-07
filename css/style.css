@@ -35,7 +35,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc3ea; col
 
 .panels { position: fixed; left: 12px; top: calc(68px + env(safe-area-inset-top)); bottom: 136px; width: min(340px, calc(100vw - 24px));
   overflow-y: auto; z-index: 18; padding: 0 4px 6px 0; -webkit-overflow-scrolling: touch; }
-body[data-panels="off"] .panels { display: none; }
+body[data-panels="off"] .panels, body[data-panels="off"] .bar { display: none; }
 body[data-bar="off"] .panels { bottom: 100px; }
 .panel { border: var(--line); border-radius: 16px 16px 16px 6px; background: rgba(248, 251, 255, 0.95); margin: 0 0 10px; overflow: hidden; box-shadow: 0 3px 0 var(--ink); }
 .panelHead { width: 100%; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 0;

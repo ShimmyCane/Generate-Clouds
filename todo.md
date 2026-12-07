@@ -114,3 +114,11 @@
 ## Notes review (open notes from the studio database)
 - Done: loading bar 3 px -> 8 px; walking joystick (lower left, only on the ground; shows, no errors; movement by drag not yet checked on a device).
 - Not done: panels incl. bottom bar minimise after 10 s; initial-view priority and 2 s deferred build; ground square from above; beach shoreline; rain direction vs wind and rain-cloud dissipation; high-resolution video export (no video export exists yet).
+
+## 0.9.10 (studio notes): to confirm on a device
+- Joystick drag, shoreline with real height data, rain lean when turning, rain-cell thinning, 4K video memory use.
+
+## Climate prior (0.9.10, in progress)
+- js/climo.js and tools/bake_climate.py are in; js/climo_data.js is an empty placeholder. The bake stalled: the archive resets larger requests from this sandbox (6 places a call, ~40 s a call). Run `python3 tools/bake_climate.py` from a normal network, or change the grid to 10 x 10 degrees with fewer days.
+- Check frame time against main when the table is baked (cost should be one decode, nothing per pixel).
+- Video: 1080p tested (10 frames in 223 s in software rendering); 4K untested.

@@ -54,10 +54,12 @@
       clearTimeout(idleT);
       if (!inside && document.body.dataset.panels === 'on') idleT = setTimeout(function () { show(false); }, 10000);
     };
-    panelsEl.addEventListener('pointerenter', function () { inside = true; arm(); });
-    panelsEl.addEventListener('pointerleave', function () { inside = false; arm(); });
-    panelsEl.addEventListener('pointerdown', arm);
-    panelsEl.addEventListener('focusin', arm);
+    [panelsEl, $('bar')].forEach(function (el) {          // the bottom bar minimises with the panels
+      el.addEventListener('pointerenter', function () { inside = true; arm(); });
+      el.addEventListener('pointerleave', function () { inside = false; arm(); });
+      el.addEventListener('pointerdown', arm);
+      el.addEventListener('focusin', arm);
+    });
     arm();
   }
 
@@ -78,7 +80,9 @@
   function restart(autoplay) {
     S.simT = 0; S.loops = 0;
     S.autoLeft = (autoplay && +GC.settings.autoplay) ? 2 : 0;
-    setPlaying(S.autoLeft > 0);
+    S.playWait = S.autoLeft > 0;                         // the first picture is drawn sharp, then the time lapse starts 2 s after the last touch
+    S.lastAct = performance.now();
+    setPlaying(false); S.autoLeft = S.playWait ? 2 : 0;
     S.dirty = true;
   }
   function setPlaying(on) {
@@ -121,11 +125,15 @@
   function applyRegional(force) {
     var tl = S.data && S.data.tl; if (!tl) return;
     var last = tl.hours.length - 1, h = GC.clamp(Math.floor(S.simT / 3600), 0, last), f = GC.clamp(S.simT / 3600 - h, 0, 1);
-    var key = h + ':' + Math.round(f * 20) + ':' + (tl.wide ? 1 : 0) + ':' + (tl.series && tl.series.wind ? 1 : 0);
+    // Where there is no regional data (an Atlas scene, offline, a saved sample), the climate table fills in the sky around the place (js/climo.js); live data wins whenever it is there.
+    var reg = tl.series && tl.series.region, wide = tl.wide;
+    if (!reg && !S.ov.noRegion && GC.Climo && GC.Climo.ready()) reg = tl.climoReg || (tl.climoReg = GC.Climo.region(S.place, tl, W.REGION));
+    if (!wide && !S.ov.noRegion && GC.Climo && GC.Climo.ready()) wide = tl.climoWide || (tl.climoWide = GC.Climo.region(S.place, tl, W.REGION_WIDE));
+    var key = h + ':' + Math.round(f * 20) + ':' + (wide ? (tl.wide ? 1 : 2) : 0) + ':' + (tl.series && tl.series.region ? 1 : reg ? 2 : 0) + ':' + (tl.series && tl.series.wind ? 1 : 0);
     if (key === S.regKey && !force) return;
     S.regKey = key;
-    if (tl.series && tl.series.region) setGlide(R.setRegion, tl.series.region, h, f); else if (R.regionOn) R.setRegion(null);
-    if (tl.wide) setGlide(R.setRegion2, tl.wide, h, f); else if (R.region2On) R.setRegion2(null);
+    if (reg) setGlide(R.setRegion, reg, h, f); else if (R.regionOn) R.setRegion(null);
+    if (wide) setGlide(R.setRegion2, wide, h, f); else if (R.region2On) R.setRegion2(null);
     if (tl.series && tl.series.wind && tl.series.wind[h]) R.setWind(lerpWind(tl.series.wind[h], tl.series.wind[Math.min(h + 1, last)], f), S.place);
     else if (R.windOn) R.setWind(null, null);
   }
@@ -675,6 +683,7 @@
   GC.placeFeature = function (k) { var ok = placeFeature(k); rebuild(); syncMaker(); return ok; };
 
   // ---------- saving pictures ----------
+  ['pointerdown', 'wheel', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { S.lastAct = performance.now(); }, { passive: true }); });
   function initExport() {
     function run(btn, job) {
       if (R.busy || !S.model) return;
@@ -690,6 +699,48 @@
     }
     $('saveView').addEventListener('click', function () {
       var wh = $('viewSize').value.split('x'); run($('saveView'), function (p) { return R.exportView(+wh[0], +wh[1], fileStem() + '_view.png', p); });
+    });
+    // A time-lapse video at a high size: each frame is drawn in tiles like the pictures above (slow, sharp), kept as JPEG, then played into a recorder at 24 frames a second.
+    $('saveVideo').addEventListener('click', function () {
+      if (R.busy || !S.model) return;
+      if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { $('exportNote').textContent = 'This browser cannot record a video. Try Chrome, Edge or Firefox on a computer.'; return; }
+      var wh = String(GC.settings.vidSize).split('x').map(Number), W = wh[0], H = wh[1], secs = +GC.settings.vidLen, FPS = +GC.settings.vidFps || 24, N = secs * FPS, cancel = false;
+      $('cancelVideo').hidden = false; $('cancelVideo').onclick = function () { cancel = true; };
+      if (N * W * H * 0.3 > 1.5e9) { $('exportNote').textContent = 'That video would need more than about 1.5 GB of memory (' + N + ' frames at ' + W + ' × ' + H + '). Choose a smaller size, a shorter length or fewer frames a second in ⚙️.'; $('cancelVideo').hidden = true; return; }
+      var btn = $('saveVideo'), was = S.playing, simT0 = S.simT, clock0 = S.clock, blobs = [], note = $('exportNote');
+      setPlaying(false); R.fineStop(); S.still = 0; btn.disabled = true;
+      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+      function frame(i) {
+        if (cancel) return Promise.reject(new Error('stopped'));
+        if (i >= N) return Promise.resolve();
+        S.simT = i / N * spanSec() * 0.999; R.clock = clock0 + i / FPS * 2;
+        S.frame = S.model.at(S.simT, R.cam.alt); R.apply(S.frame);
+        note.textContent = 'Drawing video frame ' + (i + 1) + ' of ' + N + '…';
+        return R._tiles(W, H, 0, null).then(function (cv) {
+          return new Promise(function (res, rej) { cv.toBlob(function (b) { b ? (blobs.push(b), res()) : rej(new Error('A frame was too large for this device.')); }, 'image/jpeg', 0.92); });
+        }).then(function () { return frame(i + 1); });
+      }
+      function encode() {
+        var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var ctx = cv.getContext('2d');
+        var stream = cv.captureStream(0), track = stream.getVideoTracks()[0], chunks = [];
+        var mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0] || '';
+        var rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: Math.round(W * H * 6) } : {});
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        var stopped = new Promise(function (r) { rec.onstop = r; });
+        rec.start();
+        var k = 0;
+        function put() {
+          if (k >= blobs.length) { return sleep(200).then(function () { rec.stop(); return stopped; }); }
+          return createImageBitmap(blobs[k]).then(function (bm) { ctx.drawImage(bm, 0, 0); if (bm.close) bm.close(); track.requestFrame(); note.textContent = 'Recording ' + Math.round(k / blobs.length * 100) + '%…'; k++; return sleep(1000 / FPS); }).then(put);
+        }
+        return put().then(function () { return new Blob(chunks, { type: 'video/webm' }); });
+      }
+      frame(0).then(encode).then(function (blob) {
+        var url = URL.createObjectURL(blob), a = document.createElement('a'), name = fileStem() + '_timelapse_' + W + 'x' + H + '.webm';
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
+      }).catch(function (e) { note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
+        .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; if (was) setPlaying(true); });
     });
     $('savePano').addEventListener('click', function () {
       var w = +$('panoSize').value; run($('savePano'), function (p) { return R.exportPano(w, fileStem() + '_360.png', p); });
@@ -799,6 +850,7 @@
       if (!S.playing) { acc += dt * 1000; accN++; if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; } }
     }
     joyStep(dt);
+    if (S.playWait) { if (S.playing) S.playWait = false; else if (S.sharp && now - S.lastAct > 2000) { S.playWait = false; var al = S.autoLeft; setPlaying(true); S.autoLeft = al; } }
     if (GC.Lightning.step(dt, now, S, R, S.playing)) S.dirty = true;       // flashes: rate rule, light curve, thunder (js/phenomena/lightning.js)
     var shk = GC.Lightning.shake(now); if (shk[0] || shk[1] || R.shakeYaw || R.shakePitch) { R.shakeYaw = shk[0]; R.shakePitch = shk[1]; S.dirty = true; }        // thunder shakes the view when it is near
     if (!S.dirty) {

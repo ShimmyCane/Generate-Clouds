@@ -43,6 +43,7 @@ uniform int uSteps; uniform int uLSteps; uniform vec3 uMS;
 uniform vec4 uTerr;              // half-width of the terrain map km, highest point km, snow line km, dryness 0..1
 uniform vec2 uCity;              // how built-up the place is 0..1, (unused)
 uniform int uTSteps; uniform float uTGrow;                       // terrain: steps, growth of the step with distance
+uniform float uLean;             // 1 if the wind blows toward the right of the view, -1 toward the left, 0 along it
 uniform vec4 uSea;               // wave height km, clock s, wind heading (radians), wind m/s
 uniform vec4 uReg;               // weight of the regional data, half-width km, far-away variety, (unused)
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
@@ -82,6 +83,11 @@ const vec3 BO = vec3(0.650e-3, 1.881e-3, 0.085e-3);
 const float BM = 3.996e-3;
 float gHn; float gT; float gLay; float gMask; float gRaw;
 
+// A cloud-cover grid read with smooth corners, so the 100 km and 250 km cells do not show as blocks or squares.
+vec4 regTex(sampler2D t, vec2 uv, float n) {
+  vec2 p = uv * n - 0.5; vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return texture2D(t, (i + 0.5 + f) / n);
+}
 float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 
@@ -181,12 +187,12 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   // Cover changes across the region (weather data around the place), and with distance beyond it.
   float az = A.z;
   if (uReg2.x > 0.0) {                         // the wide data (2000 km, 250 km apart); beyond it, back to the place's own cover
-    vec4 rg2 = texture2D(uRegion2, w / (2.0 * uReg2.y) + 0.5);
-    az = mix(az, pow(gLay < 0.5 ? rg2.r : rg2.g, 0.85), uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, max(abs(w.x), abs(w.y)))));
+    vec4 rg2 = regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0);
+    az = mix(az, pow(gLay < 0.5 ? rg2.r : rg2.g, 0.85), uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, length(w))));
   }
   if (uReg.x > 0.0) {                          // the close data covers 500 km; beyond it, fade back
-    vec4 rg = texture2D(uRegion, w / (2.0 * uReg.y) + 0.5);
-    az = mix(az, pow(gLay < 0.5 ? rg.r : rg.g, 0.85), uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, max(abs(w.x), abs(w.y)))));
+    vec4 rg = regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0);
+    az = mix(az, pow(gLay < 0.5 ? rg.r : rg.g, 0.85), uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
   }
   if (uReg.z > 0.0) az = clamp(az * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0023 + uSeed.xy, uSeed.z)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
   if (uSatW > 0.0) az = mix(az, pow(satCover(p.xz), 0.85), uSatW);      // from space, the satellite picture sets the cover
@@ -200,10 +206,15 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     qx = W.z > 0.0 ? wdir * al + vec2(-wdir.y, wdir.x) * (cr / W.z) : wdir * (al / -W.z) + vec2(-wdir.y, wdir.x) * cr;   // negative: stretched along the wind (streets)
     q.xz = qx + uSeed.xz;
   }
-  float prof = smoothstep(0.0, B.y, hn) * smoothstep(1.0, 0.82, hn);
+  // The kind of cloud changes across the region: where the cover is high (or the imagined pattern says so) the cloud is layered, thin and soft;
+  // where it is broken, it is heaped, with sharper edges. Real cover from the weather data sets it near the place; a slow pattern fills in the rest.
+  float fm = clamp(smoothstep(0.5, 0.95, az) + (noise(vec3(w * 0.011 + uSeed.xy, 5.0)) - 0.5) * 0.9, 0.0, 1.0);
+  float strat = clamp((fm - 0.5) * 2.0, 0.0, 1.0), heap = clamp((0.5 - fm) * 2.0, 0.0, 1.0);
+  float topEnd = 1.0 - 0.35 * strat;
+  float prof = smoothstep(0.0, B.y, hn) * smoothstep(topEnd, topEnd - 0.18, hn);
   float n = (cheap == 1) ? fbm2(q) : fbm4(q);
   float thr = mix(0.80, 0.30, cov);
-  float d = clamp((n - thr) * 5.0, 0.0, 1.0) * prof * (0.45 + 1.1 * n);
+  float d = clamp((n - thr) * (5.0 + 2.5 * heap - 2.0 * strat), 0.0, 1.0) * prof * (0.45 + 1.1 * n);
   if (cheap == 0 && d > 0.0) {
     float e = abs(2.0 * fbm2(q * 4.3 + vec3(0.0, uEvolve * 3.0, 0.0)) - 1.0);
     d = clamp(d - W.w * (1.0 - e) * (1.0 - d) * 0.55, 0.0, 1.0);
@@ -308,8 +319,8 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
     if (pm > 0.0) n = mix(n, 0.35 + 0.5 * fbm2(vec3(u0 * 0.9, uEvolve) + uSeed), pm);
   }
   float cover = uC.y;
-  if (uReg2.x > 0.0) cover = mix(cover, texture2D(uRegion2, w / (2.0 * uReg2.y) + 0.5).b, uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, max(abs(w.x), abs(w.y)))));
-  if (uReg.x > 0.0) cover = mix(cover, texture2D(uRegion, w / (2.0 * uReg.y) + 0.5).b, uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, max(abs(w.x), abs(w.y)))));
+  if (uReg2.x > 0.0) cover = mix(cover, regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0).b, uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, length(w))));
+  if (uReg.x > 0.0) cover = mix(cover, regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0).b, uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
   if (uReg.z > 0.0) cover = clamp(cover * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0019 + uSeed.yx, 4.0)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
   if (uSatW > 0.0) cover = mix(cover, satCover(p.xz), uSatW);
   float thr = mix(0.78, 0.28, cover);
@@ -366,7 +377,7 @@ float worldWater(vec2 xz) {                                       // 1 for ocean
 // Ground texture at a point: x = height km above the sea, y = land (1) or water (0). Coarse map, fine map near the place, the world beyond.
 vec2 groundTex(vec2 xz) {
   vec2 w = xz + uCamXZ; vec4 tx = texture2D(uTerrain, w / (2.0 * uTerr.x) + 0.5);
-  float edge = max(abs(w.x), abs(w.y));
+  float edge = length(w);
   if (uFine.x > 0.0) {
     float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, edge);
     if (wf > 0.0) { vec4 tf = texture2D(uTerrainF, w / (2.0 * uFine.x) + 0.5); tx.r = mix(tx.r, tf.r, wf); tx.g = mix(tx.g, tf.g, wf); }
@@ -459,8 +470,17 @@ vec3 landColor(vec3 pl, float t) {
   c = mix(c, mix(vec3(0.22, 0.21, 0.20), vec3(0.34, 0.31, 0.27), v2), smoothstep(0.16, 0.42, slope + (h - (uTerr.z - 1.5)) * 0.15));   // rock
   c = mix(c, vec3(0.82, 0.85, 0.90), smoothstep(-0.25, 0.25, h - uTerr.z + (v - 0.5) * 0.5) * (1.0 - smoothstep(0.45, 0.7, slope)));    // snow
   c = mix(c, vec3(0.62, 0.55, 0.38), (1.0 - smoothstep(0.008, 0.04, h)) * (1.0 - smoothstep(0.64, 0.86, mask)));                        // beach
+  // the water line is not a straight cut: wet sand, and a wave that runs up the beach and slides back (the swash) with a lacy foam edge
+  float swPh = 0.5 + 0.5 * sin(uSea.y * 0.9 - mask * 14.0 + noise(vec3(w * 3.0, 2.0)) * 5.0);        // runs in, then back
+  float swEdge = 0.5 + (0.03 + 0.1 * swPh) * (0.5 + uSea.x * 3.0);                                    // how far up the sand the water reaches (mask units)
+  float sandy = (1.0 - smoothstep(0.64, 0.86, mask)) * (1.0 - smoothstep(0.006, 0.03, h));          // only on the low sand, not on the grass behind it
+  float wet = (1.0 - smoothstep(swEdge, swEdge + 0.12, mask)) * sandy;
+  c = mix(c, c * vec3(0.42, 0.40, 0.38), wet);                                                         // wet sand is darker
+  float lace = smoothstep(0.55, 0.85, noise(vec3(w * 28.0, uSea.y * 0.2)));
+  float swFoam = smoothstep(swEdge - 0.02, swEdge, mask) * smoothstep(swEdge + 0.006, swEdge, mask) * lace * sandy;
+  c = mix(c, vec3(0.8, 0.82, 0.84), clamp(swFoam * 0.9, 0.0, 0.7));
   if (uOsmOn > 0.5 && uFine.x > 0.0) {                              // the map's own colours near the place (woods, grass, water, streets)
-    float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, max(abs(w.x), abs(w.y)));
+    float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, length(w));
     if (wf > 0.0) c = mix(c, pow(texture2D(uOsm, w / (2.0 * uFine.x) + 0.5).rgb, vec3(2.2)) * 0.5, wf);
   }
   // a built-up patch around a city, with lights at night
@@ -471,7 +491,7 @@ vec3 landColor(vec3 pl, float t) {
   float sh = cloudShadow(pl);
   vec3 col = c * 1.2 * (uSun0 * max(dot(n, uKeyDir), 0.0) * sh * 0.32 + uAmbTop * (0.55 + 0.45 * n.y));
   col += vec3(1.0, 0.72, 0.38) * 0.0035 * urban * uNight * step(0.82, hash12(floor(w * 46.0)));
-  float outside = smoothstep(0.7 * uTerr.x, uTerr.x, max(abs(w.x), abs(w.y)));
+  float outside = smoothstep(0.7 * uTerr.x, uTerr.x, length(w));
   if (outside > 0.0 && uWorldP.z > 0.5) {                          // far from the place: the real Earth, lit by the sun
     vec3 wc = pow(worldTex(pl.xz), vec3(2.2)) * (0.86 + 0.28 * noise(vec3(w * 0.45, 5.0)));
     float yy = sqrt(max(RE * RE - dot(pl.xz, pl.xz), 1.0)); vec3 uu = normalize(vec3(pl.x, yy, pl.z));
@@ -634,7 +654,7 @@ vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
 }
 // Drops and flakes close to the lens.
 float nearDrops(vec2 sp) {
-  float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5);       // slant at the lens follows each gust
+  float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5) * uLean;       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
   if (snowy < 0.5) {
     // Rain: four depth layers, so near streaks are long, bright and quick and far ones short, faint and slow. Every streak has its own place in its cell,
@@ -645,7 +665,7 @@ float nearDrops(vec2 sp) {
       float ky = 0.035 + 0.03 * fl;                                      // cells are tall: the streak is the motion blur of a fall (near ones the longest)
       vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y * sc * ky);
       float colId = floor(g.x);
-      g.y += uSea.y * (8.0 - 1.6 * fl) * ky * 4.0 + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;      // own phase per column, fall speed by depth
+      g.y += uSea.y * (8.0 - 1.6 * fl) * ky * 4.0 * (0.7 + 0.6 * fract(sin(colId * 12.9 + fl * 4.1) * 437.5)) + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;      // own phase per column, fall speed by depth
       vec2 id = floor(g); vec2 f = fract(g);
       float h1 = hash12(id + fl * 17.0); float h2 = hash12(id + fl * 31.0 + 7.1); float h3 = hash12(id + fl * 5.0 + 3.3);
       float present = step(0.82 - 0.46 * uPrecip.y, h1);

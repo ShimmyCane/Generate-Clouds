@@ -232,6 +232,9 @@
       var cl = ov.low != null ? covLow : clamp(covLow + (nxt.low - wx.low) * f, 0, 1);
       var cm = !midOn ? 0 : ov.mid != null ? covMid : clamp(covMid + (nxt.mid - wx.mid) * f, 0, 1);
       cm = Math.min(cm, midCap);
+      // A windy place has few clouds of the broken fair-weather kind: the strong, mixed air carries them off. Not in rain or storm, and not when the data says overcast (cover above 0.85); set by hand, left as set.
+      var windy = sstep(10, 22, wx.wind.s) * (pKind || storm ? 0 : 1);
+      if (ov.low == null && windy > 0 && cl < 0.85) cl *= 1 - 0.55 * windy;
       var ch = ov.high != null ? covHigh : clamp(covHigh + (nxt.high - wx.high) * f, 0, 1);
       var grey = function (c, k) { var l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; return c.map(function (v) { return v + (l - v) * k; }); };
       // The light that reaches each layer comes from the Sun, or, once the Sun is well down, from the Moon (js/moon.js, js/phenomena/moon.js).
@@ -274,14 +277,21 @@
       var exposure = clamp(0.26 / scene, 0.35, 110);
       phCtx.moon = { mn: mn, wm: wm, keyDir: keyDir, moonC: LM && LM.sunC, ch: ch, cl: cl, cm: cm, exposure: exposure, night: night };   // for js/phenomena/moon.js
       var ph = GC.Phenomena.frame(phState, phCtx, simT);
+      // Rain uses the cloud up: through the hour, heavy rain thins the low cloud and the rain cells shrink; a strong wind carries the cell away sooner. New cells come back toward the next hour.
+      // A fitted rule, not a measurement; hand-set rain (ov.precipI) is left as set.
+      var dep = 0;
+      if (pKind && ov.precipI == null) {
+        var th = clamp(simT / 3600, 0, 1);
+        dep = (1 - Math.exp(-Rr * th * (1 + clamp((wx.wind.s - 8) / 12, 0, 1)) / 3)) * (1 - sstep(0.8, 1, th)) * (lowKey === 'nimbostratus' || lowKey === 'stratus' ? 0.5 : 1);
+      }
       return {
         sunEl: p.el, sunAz: p.az, sunDir: s, sunDirR: GC.Atmo.sunR(s), sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
-        L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl, 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail],
+        L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl * (1 - 0.3 * dep), 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail],
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, ph: ph, precip: [pKind, pKind ? pStrength : 0, pShare, pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
+        vary: vary, cmix: cmix, ph: ph, precip: [pKind, pKind ? pStrength * (1 - 0.7 * dep) : 0, pShare * (1 - 0.5 * dep), pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: skyZen, skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, exposure: exposure, night: night, rain: rain, flashy: flashy

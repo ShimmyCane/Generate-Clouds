@@ -23,12 +23,16 @@
     return pts;
   };
 
-  function madeUp(place) {
+  function madeUp(place, px) {
     // Rolling land from a few sine waves, seeded by the place. No sea: a made-up coast would mislead.
     var a = place.lat * 0.37, b = place.lon * 0.23, out = [];
     for (var j = 0; j < N; j++) for (var i = 0; i < N; i++) {
       var h = 140 + 90 * Math.sin(i * 0.55 + a) * Math.cos(j * 0.42 + b) + 60 * Math.sin((i + j) * 0.31 + a * 2) + 40 * Math.cos(i * 0.9 - j * 0.7 + b);
       out.push(Math.max(20, Math.round(h)));
+    }
+    if (px) {                                              // follow the Earth picture: sea where it is water
+      var pts = Tn.points(place);
+      for (var q = 0; q < out.length; q++) if (isWater(px, pts[q].lat, pts[q].lon)) out[q] = 0;
     }
     return out;
   }
@@ -122,10 +126,31 @@
       GC.store.set(KEY, saved);
       return build(m, 'data', key);
     }, function (e) {
-      GC.logError('Ground: ' + ((e && e.name === 'AbortError') ? 'no answer in time' : (e && e.message) || 'no connection') + '. Showing made-up land.');
-      return build(madeUp(place), 'made-up', key);
+      GC.logError('Ground: ' + ((e && e.name === 'AbortError') ? 'no answer in time' : (e && e.message) || 'no connection') + '. Showing made-up land where the Earth picture has land, and sea where it has water.');
+      return worldPixels().then(function (px) { return build(madeUp(place, px), 'made-up', key); }, function () { return build(madeUp(place), 'made-up', key); });
     });
   };
+  // The Earth picture read back on the CPU (2048 x 1024), so made-up ground keeps the real coast: land where the picture is land, sea where it is water.
+  var worldPx = null;
+  function worldPixels() {
+    if (worldPx) return Promise.resolve(worldPx);
+    return new Promise(function (resolve, reject) {
+      if (!window.GC_WORLD) { reject(new Error('no world picture')); return; }
+      var img = new Image();
+      img.onload = function () {
+        try { var cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; var cx = cv.getContext('2d'); cx.drawImage(img, 0, 0); worldPx = { w: img.width, h: img.height, d: cx.getImageData(0, 0, img.width, img.height).data }; resolve(worldPx); }
+        catch (err) { reject(err); }
+      };
+      img.onerror = function () { reject(new Error('world picture')); };
+      img.src = window.GC_WORLD;
+    });
+  }
+  function isWater(px, lat, lon) {                       // bilinear on how watery each picture pixel is, so coasts are round, not stepped
+    var fx = GC.clamp((((lon + 180) % 360 + 360) % 360) / 360 * px.w - 0.5, 0, px.w - 1.001), fy = GC.clamp((90 - lat) / 180 * px.h - 0.5, 0, px.h - 1.001), x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    function wat(x, y) { var i = (y * px.w + x) * 4, r = px.d[i] / 255, g = px.d[i + 1] / 255, b = px.d[i + 2] / 255; return (b - Math.max(r, g * 0.9) > 0.035 && Math.min(r, g, b) < 0.67) ? 1 : 0; }
+    var v = GC.lerp(GC.lerp(wat(x0, y0), wat(x0 + 1, y0), tx), GC.lerp(wat(x0, y0 + 1), wat(x0 + 1, y0 + 1), tx), ty);
+    return v > 0.5;
+  }
   Tn.flat = function (place) { return build(madeUp(place || { lat: 0, lon: 0 }), 'made-up', ''); };
 
   function sample(arr, x, z) {
@@ -139,7 +164,7 @@
     var i = Math.min(Math.floor(u), T - 2), j = Math.min(Math.floor(v), T - 2), fu = u - i, fv = v - j;
     return GC.lerp(GC.lerp(arr[j * T + i], arr[j * T + i + 1], fu), GC.lerp(arr[(j + 1) * T + i], arr[(j + 1) * T + i + 1], fu), fv);
   }
-  function fineWeight(x, z) { if (!Tn.fineHi) return 0; var e = Math.max(Math.abs(x), Math.abs(z)), t = GC.clamp((e - 0.7 * FSPAN) / (0.3 * FSPAN), 0, 1); return 1 - t * t * (3 - 2 * t); }
+  function fineWeight(x, z) { if (!Tn.fineHi) return 0; var e = Math.sqrt(x * x + z * z), t = GC.clamp((e - 0.7 * FSPAN) / (0.3 * FSPAN), 0, 1); return 1 - t * t * (3 - 2 * t); }
   function hAt(x, z) { var w = fineWeight(x, z), h = sample(Tn.hi, x, z); return w > 0 ? GC.lerp(h, sampleFine(Tn.fineHi, x, z), w) : h; }
   function mAt(x, z) { var w = fineWeight(x, z), m = sample(Tn.mk, x, z); return w > 0 ? GC.lerp(m, sampleFine(Tn.fineMk, x, z), w) : m; }
   Tn.maskAt = function (x, z) { return mAt(x, z); };
