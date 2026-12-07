@@ -206,10 +206,15 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     qx = W.z > 0.0 ? wdir * al + vec2(-wdir.y, wdir.x) * (cr / W.z) : wdir * (al / -W.z) + vec2(-wdir.y, wdir.x) * cr;   // negative: stretched along the wind (streets)
     q.xz = qx + uSeed.xz;
   }
-  float prof = smoothstep(0.0, B.y, hn) * smoothstep(1.0, 0.82, hn);
+  // The kind of cloud changes across the region: where the cover is high (or the imagined pattern says so) the cloud is layered, thin and soft;
+  // where it is broken, it is heaped, with sharper edges. Real cover from the weather data sets it near the place; a slow pattern fills in the rest.
+  float fm = clamp(smoothstep(0.5, 0.95, az) + (noise(vec3(w * 0.011 + uSeed.xy, 5.0)) - 0.5) * 0.9, 0.0, 1.0);
+  float strat = clamp((fm - 0.5) * 2.0, 0.0, 1.0), heap = clamp((0.5 - fm) * 2.0, 0.0, 1.0);
+  float topEnd = 1.0 - 0.35 * strat;
+  float prof = smoothstep(0.0, B.y, hn) * smoothstep(topEnd, topEnd - 0.18, hn);
   float n = (cheap == 1) ? fbm2(q) : fbm4(q);
   float thr = mix(0.80, 0.30, cov);
-  float d = clamp((n - thr) * 5.0, 0.0, 1.0) * prof * (0.45 + 1.1 * n);
+  float d = clamp((n - thr) * (5.0 + 2.5 * heap - 2.0 * strat), 0.0, 1.0) * prof * (0.45 + 1.1 * n);
   if (cheap == 0 && d > 0.0) {
     float e = abs(2.0 * fbm2(q * 4.3 + vec3(0.0, uEvolve * 3.0, 0.0)) - 1.0);
     d = clamp(d - W.w * (1.0 - e) * (1.0 - d) * 0.55, 0.0, 1.0);

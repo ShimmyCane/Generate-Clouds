@@ -81,3 +81,7 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - Without height data the made-up land keeps the real coast from the Earth picture (sea where it is water), on the CPU, so the camera floor and the shader agree. With data the ground is exact.
 - Windy places: broken fair-weather low cloud is thinned (up to 55% at 22 m/s), but never in rain, storm or overcast, and not when set by hand. A fitted rule.
 - Not checked: the cloud squares with live regional data (the test is offline); a desert place.
+
+## Cloud kinds across the view (0.9.10)
+- The kind of cloud now changes across the region: high cover (from the weather data near the place, a slow imagined pattern elsewhere) gives thin, soft, layered cloud; broken cover gives heaped cloud with sharper edges (`fm` in `cloudD`).
+- Checked offline at an open-ocean place (30N 140W) at 10 m, 3 km, 12 km: sea only, and more cloud in view with height. Not checked with live regional data.
