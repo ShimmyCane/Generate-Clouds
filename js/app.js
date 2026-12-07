@@ -125,11 +125,15 @@
   function applyRegional(force) {
     var tl = S.data && S.data.tl; if (!tl) return;
     var last = tl.hours.length - 1, h = GC.clamp(Math.floor(S.simT / 3600), 0, last), f = GC.clamp(S.simT / 3600 - h, 0, 1);
-    var key = h + ':' + Math.round(f * 20) + ':' + (tl.wide ? 1 : 0) + ':' + (tl.series && tl.series.wind ? 1 : 0);
+    // Where there is no regional data (an Atlas scene, offline, a saved sample), the climate table fills in the sky around the place (js/climo.js); live data wins whenever it is there.
+    var reg = tl.series && tl.series.region, wide = tl.wide;
+    if (!reg && !S.ov.noRegion && GC.Climo && GC.Climo.ready()) reg = tl.climoReg || (tl.climoReg = GC.Climo.region(S.place, tl, W.REGION));
+    if (!wide && !S.ov.noRegion && GC.Climo && GC.Climo.ready()) wide = tl.climoWide || (tl.climoWide = GC.Climo.region(S.place, tl, W.REGION_WIDE));
+    var key = h + ':' + Math.round(f * 20) + ':' + (wide ? (tl.wide ? 1 : 2) : 0) + ':' + (tl.series && tl.series.region ? 1 : reg ? 2 : 0) + ':' + (tl.series && tl.series.wind ? 1 : 0);
     if (key === S.regKey && !force) return;
     S.regKey = key;
-    if (tl.series && tl.series.region) setGlide(R.setRegion, tl.series.region, h, f); else if (R.regionOn) R.setRegion(null);
-    if (tl.wide) setGlide(R.setRegion2, tl.wide, h, f); else if (R.region2On) R.setRegion2(null);
+    if (reg) setGlide(R.setRegion, reg, h, f); else if (R.regionOn) R.setRegion(null);
+    if (wide) setGlide(R.setRegion2, wide, h, f); else if (R.region2On) R.setRegion2(null);
     if (tl.series && tl.series.wind && tl.series.wind[h]) R.setWind(lerpWind(tl.series.wind[h], tl.series.wind[Math.min(h + 1, last)], f), S.place);
     else if (R.windOn) R.setWind(null, null);
   }
@@ -700,11 +704,14 @@
     $('saveVideo').addEventListener('click', function () {
       if (R.busy || !S.model) return;
       if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { $('exportNote').textContent = 'This browser cannot record a video. Try Chrome, Edge or Firefox on a computer.'; return; }
-      var wh = $('vidSize').value.split('x').map(Number), W = wh[0], H = wh[1], secs = +$('vidLen').value, FPS = 24, N = secs * FPS;
+      var wh = String(GC.settings.vidSize).split('x').map(Number), W = wh[0], H = wh[1], secs = +GC.settings.vidLen, FPS = +GC.settings.vidFps || 24, N = secs * FPS, cancel = false;
+      $('cancelVideo').hidden = false; $('cancelVideo').onclick = function () { cancel = true; };
+      if (N * W * H * 0.3 > 1.5e9) { $('exportNote').textContent = 'That video would need more than about 1.5 GB of memory (' + N + ' frames at ' + W + ' × ' + H + '). Choose a smaller size, a shorter length or fewer frames a second in ⚙️.'; $('cancelVideo').hidden = true; return; }
       var btn = $('saveVideo'), was = S.playing, simT0 = S.simT, clock0 = S.clock, blobs = [], note = $('exportNote');
       setPlaying(false); R.fineStop(); S.still = 0; btn.disabled = true;
       function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
       function frame(i) {
+        if (cancel) return Promise.reject(new Error('stopped'));
         if (i >= N) return Promise.resolve();
         S.simT = i / N * spanSec() * 0.999; R.clock = clock0 + i / FPS * 2;
         S.frame = S.model.at(S.simT, R.cam.alt); R.apply(S.frame);
@@ -733,7 +740,7 @@
         a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
         note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
       }).catch(function (e) { note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
-        .then(function () { btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; if (was) setPlaying(true); });
+        .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; if (was) setPlaying(true); });
     });
     $('savePano').addEventListener('click', function () {
       var w = +$('panoSize').value; run($('savePano'), function (p) { return R.exportPano(w, fileStem() + '_360.png', p); });

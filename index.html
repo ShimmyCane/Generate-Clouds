@@ -186,22 +186,9 @@
         </select>
       </label>
       <button class="btn wide" id="savePano" type="button">Save 360° panorama (PNG)</button>
-      <label class="field">Time-lapse video
-        <select id="vidSize">
-          <option value="1280x720">1280 × 720</option>
-          <option value="1920x1080" selected>1920 × 1080</option>
-          <option value="2560x1440">2560 × 1440</option>
-          <option value="3840x2160">3840 × 2160 (4K, slow)</option>
-        </select>
-      </label>
-      <label class="field">Video length
-        <select id="vidLen">
-          <option value="4">4 seconds</option>
-          <option value="8" selected>8 seconds</option>
-          <option value="16">16 seconds</option>
-        </select>
-      </label>
       <button class="btn wide" id="saveVideo" type="button">Save time lapse (video, WebM)</button>
+      <button class="btn wide" id="cancelVideo" type="button" hidden>Stop the video</button>
+      <p class="hint" id="videoNote">Video size, length and speed are in ⚙️ under Video (expert).</p>
       <p class="hint" id="exportNote">Pictures are drawn at a higher quality than the moving view, at the moment shown on the time bar. The panorama is equirectangular (2:1), north in the middle, ready for a sky dome or HDRI slot.</p>
     </div>
   </section>
@@ -269,6 +256,13 @@
   <div class="setting"><label>Thunder sound</label>
     <div class="seg" data-key="sound"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div>
     <p class="hint">Starts after you press play once. The rumble arrives late, as in life: 3 seconds for each kilometre.</p></div>
+  <div class="setting"><label>Video size (expert)</label>
+    <div class="seg" data-key="vidSize"><button data-v="1280x720" type="button">720p</button><button data-v="1920x1080" type="button">1080p</button><button data-v="2560x1440" type="button">1440p</button><button data-v="3840x2160" type="button">4K</button></div>
+    <p class="hint">Each frame is drawn sharp in tiles, so 4K takes minutes and needs a computer with plenty of memory.</p></div>
+  <div class="setting"><label>Video length (expert)</label>
+    <div class="seg" data-key="vidLen"><button data-v="4" type="button">4 s</button><button data-v="8" type="button">8 s</button><button data-v="16" type="button">16 s</button><button data-v="30" type="button">30 s</button></div></div>
+  <div class="setting"><label>Video frames a second (expert)</label>
+    <div class="seg" data-key="vidFps"><button data-v="24" type="button">24</button><button data-v="30" type="button">30</button><button data-v="60" type="button">60</button></div></div>
   <div class="setting"><label>Shake on thunder</label>
     <div class="seg" data-key="shake"><button data-v="1" type="button">On</button><button data-v="0" type="button">Off</button></div>
     <p class="hint">When thunder is within a few kilometres the view shakes as it arrives: strongest under a kilometre, none past about five. Made-up strength. Off if your device asks for reduced motion.</p></div>
@@ -340,6 +334,8 @@
 <script src="js/renderer.js?v=0.9.10"></script>
 <script src="js/config.js?v=0.9.10"></script>
 <script src="js/world.js?v=0.9.10"></script>
+<script src="js/climo_data.js?v=0.9.10"></script>
+<script src="js/climo.js?v=0.9.10"></script>
 <script src="js/notes.js?v=0.9.10"></script>
 <script src="js/cloud.js?v=0.9.10"></script>
 <script src="js/stars_data.js?v=0.9.10"></script>
