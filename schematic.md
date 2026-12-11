@@ -39,6 +39,7 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/cloud.js` | Sign-in, notes sync, database check |
 | `js/notes.js` | Notes for improvement (device first, merged with the database) |
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
+| `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
 | `js/vendor/three.min.js` | three.js r128 (MIT), copied in so the page works from `file://` |
 | `research/` | Four notes: clouds, light and colour, data sources, 3-D methods |
 
@@ -63,7 +64,8 @@ Three layers. Low and mid are volumes; high is a thin sheet.
 - **High layer**: Cirrostratus at 80% or more; Cirrocumulus at 50–80% with wind under 15 m/s; else Cirrus. Height = tropopause − 2.5 km, where tropopause = 8.5 + 7·cos²(latitude) km.
 - **Wind**: low layer from the 850 hPa wind, mid from 500 hPa, high from 300 hPa; if missing, estimated from the ground wind (× 1.5, × 2.5, × 4).
 - **Haze** = 0.6 + 6.5 × aerosol optical depth (or 0.7 + PM2.5 / 12, or 40 / visibility km), raised above 85% humidity; tinted brown by PM2.5, tan by dust.
-- **Time lapse**: 900 s of sky. Each layer drifts with its wind, shapes change slowly, cover moves toward the next hour's value, and the sun moves.
+- **Time lapse**: 900 s of sky. Each layer drifts with its wind. Its shape develops at a rate set by the air: convective cloud churns at an updraught from CAPE, 0.2 × √(2 × CAPE) (1.5 to 25 m/s), and layered cloud at a few tenths of a metre a second plus the wind's change with height; slow eddies push the lumps sideways, so a cumulus turns over in about 4 to 6 minutes and a sheet of stratus in about 2½ hours (`research/clouds/02`). Cover moves toward the next hour's value, and the sun moves.
+- **Video**: each frame is encoded at its own timestamp (frame i at i / fps) through the browser's video encoder and written as WebM with the frame duration in its header (`js/video.js`), so a player shows it at the chosen frame rate whatever the device's speed.
 - **Same place and hour → same sky** (the noise seed comes from latitude, longitude and the hour).
 
 ## Cloud forms (0.8.0)

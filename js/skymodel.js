@@ -103,6 +103,20 @@
     // stand-in, no mid-level reading is free) gives ragged tufts (floccus). The data cannot see these directly: the rules are
     // judged from photographs and the cloud atlas, and the reading says so.
     var shV = [vMid[0] - vLow[0], vMid[1] - vLow[1]], shear = Math.sqrt(shV[0] * shV[0] + shV[1] * shV[1]) * 1000;     // m/s
+    // ----- how fast each layer's shape changes (research/clouds/02 how the shape develops) -----
+    // Convective cloud churns at its updraught: w = 0.2 × √(2 × CAPE), at least 1.5 m/s. Parcel theory gives √(2 × CAPE) as an upper
+    // bound and observed updraughts are about half of it; 0.2 is a fitted fraction that gives a few m/s for fair-weather cumulus and
+    // 10 to 15 m/s for a storm (research/clouds/02). Layered cloud churns at a few tenths of a metre a second, more where the wind changes
+    // with height. The clock runs at the churn over one lump (cells a second).
+    var convW = clamp(0.2 * Math.sqrt(2 * cape), 1.5, 25), convective = lowKey === 'cumulus' || lowKey === 'congestus' || lowKey === 'cumulonimbus';
+    var shearC = Math.min(shear, 20);
+    var wChurnL = convective ? convW : (lowKey === 'stratocumulus' ? 0.3 : 0.12) + 0.03 * shearC;
+    var wChurnM = (midKey === 'altocumulus' ? 0.3 + 0.25 * clamp(cape / 1000, 0, 1) : 0.1) + 0.03 * shearC;
+    var wChurnH = 0.2 + 0.01 * w300.s;
+    var churnRate = [wChurnL / (lowT.cell * 1000), wChurnM / (midT.cell * 1000), wChurnH / (highT.scale * 1000)];
+    // How far slow eddies push the lumps sideways, in cells: more churn, more shape change (js/shader.js, cloudD).
+    var churnDev = [clamp(0.05 + 0.035 * wChurnL, 0.05, 0.45), clamp(0.05 + 0.035 * wChurnM, 0.05, 0.3)];
+
     function unit(v) { var m = Math.sqrt(v[0] * v[0] + v[1] * v[1]); return m < 1e-9 ? [1, 0] : [v[0] / m, v[1] / m]; }
     var rowLow = [1, 0], rowMid = [1, 0], lowRows = 1, midRows = 1, lowForm = '', lowFormWhy = '', midForm = '', midFormWhy = '', midCap = 1;
     if (lowKey === 'cumulus') {
@@ -210,6 +224,8 @@
     // Each natural phenomenon (rainbow, ...) is its own file in js/phenomena/. They add reading lines now and uniforms every frame.
     var phCtx = { ms: utcMs, highKey: highKey, R: R, wx: wx, place: place, ov: ov, sp: sp, code: code, Rr: Rr, pKind: pKind, showers: showers, storm: storm, covLow: covLow, covMid: covMid, covHigh: covHigh, hz: hz, lowBase: lowBase, flashy: flashy, rnd: rnd, clamp: clamp, pct: pct };
     var phState = GC.Phenomena.prepare(phCtx);
+    var turnL = lowT.cell * 1000 / wChurnL / 60;     // minutes for one low lump to turn over
+    R.push({ icon: '🌀', head: 'Shape', text: 'The low layer churns at about ' + wChurnL.toFixed(1) + ' m/s' + (convective ? ': the updraught from CAPE, 0.2 × √(2 × ' + Math.round(cape) + ' J/kg), at least 1.5 m/s' : ': slow turbulence, plus ' + Math.round(shear) + ' m/s of wind change with height') + '. A lump about ' + km(lowT.cell) + ' across turns over in about ' + (turnL < 2 ? Math.round(turnL * 60) + ' s' : Math.round(turnL) + ' min') + ', so the shape changes while it drifts. A cloud that only drifted would keep its shape.' });
     if (cmix > 0) R.push({ icon: '🪶', head: 'High mix', text: 'Patches of small ripples (cirrocumulus) sit among the cirrus streaks.' });
     if (ov.feature) R.push({ icon: '🌪️', head: 'Made-up: ' + ({ tornado: 'tornado', waterspout: 'waterspout', microburst: 'microburst' })[ov.feature.kind], text: 'Placed by hand from the Weather maker. No weather feed reports these, so this one is drawn from how they are described, not from data.' });
     function f1(x) { return x == null ? '?' : x.toFixed(1); }
@@ -294,7 +310,8 @@
         vary: vary, cmix: cmix, ph: ph, precip: [pKind, pKind ? pStrength * (1 - 0.7 * dep) : 0, pShare * (1 - 0.5 * dep), pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: skyZen, skyHor: hor,
-        seed: seed, evolve: simT / 900 * 0.55, exposure: exposure, night: night, rain: rain, flashy: flashy
+        seed: seed, evolve: simT / 900 * 0.55, evol: [churnRate[0] * simT, churnRate[1] * simT, churnRate[2] * simT], dev: churnDev,
+        exposure: exposure, night: night, rain: rain, flashy: flashy
       };
     };
     return model;
@@ -307,10 +324,13 @@
     var o2 = {}; Object.keys(ov).forEach(function (k) { o2[k] = ov[k]; }); o2.seedMs = tl.startMs;
     var models = tl.hours.map(function (h) { return GC.Sky.build(h.wx, place, h.utcMs, o2); });
     var n = models.length, base = [], acc = [[0, 0], [0, 0], [0, 0]];
+    var baseE = [], accE = [0, 0, 0];                          // the shape clock of each layer: where it had got to before this hour
     for (var k = 0; k < n; k++) {                              // where each layer has drifted before this hour
       base.push(acc.map(function (a) { return a.slice(); }));
+      baseE.push(accE.slice());
       var e = models[k].at(3600, 0);
       acc = [[acc[0][0] + e.L0w[0], acc[0][1] + e.L0w[1]], [acc[1][0] + e.L1w[0], acc[1][1] + e.L1w[1]], [acc[2][0] + e.Cw[0], acc[2][1] + e.Cw[1]]];
+      accE = [accE[0] + e.evol[0], accE[1] + e.evol[1], accE[2] + e.evol[2]];
     }
     var first = models[0];
     var tm = {
@@ -322,7 +342,8 @@
         var h = Math.min(n - 1, Math.max(0, Math.floor(simT / 3600))), loc = simT - h * 3600;
         var f = models[h].at(loc, camAlt), b = base[h];
         f.L0w[0] += b[0][0]; f.L0w[1] += b[0][1]; f.L1w[0] += b[1][0]; f.L1w[1] += b[1][1]; f.Cw[0] += b[2][0]; f.Cw[1] += b[2][1];
-        f.evolve = simT / 900 * 0.55;
+        f.evolve = simT / 900 * 0.55;                        // the old clock: still drives the gusts of the wind (js/shader.js, gust)
+        f.evol = f.evol.map(function (v, i) { return v + baseE[h][i]; });
         if (h + 1 < n && loc > 0) {                              // the sea glides between hours
           var g = models[h + 1].at(0, camAlt), t = loc / 3600;
           f.sea = f.sea.map(function (v, i) { return i === 1 ? v : GC.lerp(v, g.sea[i], t); });

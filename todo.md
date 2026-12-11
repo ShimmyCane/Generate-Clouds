@@ -4,6 +4,12 @@
 - [x] Air quality, place search and the archive service answer with the value names the page uses.
 - [ ] The forecast service refused every call from the build sandbox ("Daily API request limit exceeded": the limit is per network address, and the sandbox shares one). So the forecast call, its upper-wind names and the 72-city call are still unconfirmed.
 
+## Added in 0.9.11, to confirm on a real device
+- [ ] Save a time lapse and open it in VLC (or any player): the length is frames ÷ fps (8 s at 24 fps gives 8 s, 192 frames), and motion runs at the chosen rate, not one frame a second. Checked headless with ffprobe only.
+- [ ] Watch 15 minutes of a cumulus and of a stratus sheet on a device: the cumulus should turn over (about every 4 to 6 minutes), the sheet should stay put. Compare with a photograph if one is at hand; the constants are in `js/skymodel.js` (churn, push) and `research/clouds/02`.
+- [ ] Frame time on iPad at Medium quality with the sideways push (two extra noise calls per march step in the low and mid layers) against 0.9.10.
+- [ ] Safari and Firefox: the video is made only where the browser has a video encoder; the page says so otherwise.
+
 ## To confirm on a real device
 - [ ] Live Open-Meteo call returns data (pill says 🛰️ Live data; ⚙️ → Check the data link shows three ✅).
 - [ ] The upper-wind values arrive (the Wind line in the reading says "measured near 1.5 km").
