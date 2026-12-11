@@ -44,7 +44,7 @@
       uSunDir: v3(), uSunR: v3(), uSunI: { value: GC.Atmo.SUN_I }, uSun0: v3(), uSun1: v3(), uSunC: v3(), uAmbTop: v3(), uAmbBot: v3(),
       uHaze: { value: 1 }, uHazeTint: v3(), uFogK: v3(),
       uL0a: v4(), uL0b: v4(), uL0w: v4(), uL1a: v4(), uL1b: v4(), uL1w: v4(), uC: v4(), uCw: v4(),
-      uSeed: v3(), uEvolve: { value: 0 }, uExposure: { value: 1 }, uNight: { value: 0 }, uRain: { value: 0 },
+      uSeed: v3(), uEvolve: { value: 0 }, uEvol: v3(), uDev: { value: new THREE.Vector2() }, uExposure: { value: 1 }, uNight: { value: 0 }, uRain: { value: 0 },
       uGain: { value: 0.32 },
       uSteps: { value: 44 }, uLSteps: { value: 4 }, uMS: v3(), uPix: { value: 0.002 }, uFar: { value: 260 }, uFineK: { value: 0.5 },
       uTerrain: { value: null }, uLean: { value: 1 }, uRegion: { value: null }, uCamXZ: { value: new THREE.Vector2() }, uSkyZen: v3(), uSkyHor: v3(),
@@ -237,7 +237,7 @@
     s3(U.uSunDir, F.sunDir); s3(U.uSunR, F.sunDirR); s3(U.uSun0, F.sun0); s3(U.uSun1, F.sun1); s3(U.uSunC, F.sunC); s3(U.uAmbTop, F.ambTop); s3(U.uAmbBot, F.ambBot);
     U.uHaze.value = F.haze; s3(U.uHazeTint, F.tint); s3(U.uFogK, F.fogK);
     s4(U.uL0a, F.L0a); s4(U.uL0b, F.L0b); s4(U.uL0w, F.L0w); U.uL0w.value.x -= R.cam.x; U.uL0w.value.y -= R.cam.z; s4(U.uL1a, F.L1a); s4(U.uL1b, F.L1b); s4(U.uL1w, F.L1w); U.uL1w.value.x -= R.cam.x; U.uL1w.value.y -= R.cam.z; s4(U.uC, F.C); s4(U.uCw, F.Cw); U.uCw.value.x -= R.cam.x; U.uCw.value.y -= R.cam.z;
-    s3(U.uSeed, F.seed); U.uEvolve.value = F.evolve; U.uExposure.value = F.exposure; U.uNight.value = F.night; U.uRain.value = F.rain; s3(U.uMS, F.ms); GC.Phenomena.apply(U, F);
+    s3(U.uSeed, F.seed); U.uEvolve.value = F.evolve; s3(U.uEvol, F.evol); U.uDev.value.set(F.dev[0], F.dev[1]); U.uExposure.value = F.exposure; U.uNight.value = F.night; U.uRain.value = F.rain; s3(U.uMS, F.ms); GC.Phenomena.apply(U, F);
     U.uCamXZ.value.set(R.cam.x, R.cam.z); s3(U.uSkyZen, F.skyZen); s3(U.uSkyHor, F.skyHor);
     U.uTerr.value.set(R.terrSpan, R.terrMax, F.terr[0], F.terr[1]); U.uCity.value.set(R.city, 0);
     U.uFine.value.set(R.fineSpan, R.exag, 0, 0); U.uSea2.value.set(F.sea[3] || 0, F.sea[4] || 0, 0, 0);

@@ -35,7 +35,9 @@ uniform float uHaze; uniform vec3 uHazeTint; uniform vec3 uFogK;
 uniform vec4 uL0a; uniform vec4 uL0b; uniform vec4 uL0w;         // low layer
 uniform vec4 uL1a; uniform vec4 uL1b; uniform vec4 uL1w;         // mid layer
 uniform vec4 uC; uniform vec4 uCw;                               // high layer
-uniform vec3 uSeed; uniform float uEvolve;
+uniform vec3 uSeed; uniform float uEvolve;      // uEvolve: the old clock, still used by the wind's gusts
+uniform vec3 uEvol;                              // the shape clock of the low, mid and high layers, in cells (js/skymodel.js: churn rate × time)
+uniform vec2 uDev;                               // how far the low and mid lumps are pushed sideways, in cells
 uniform float uExposure; uniform float uNight; uniform float uRain;
 uniform float uGain;                                             // (lightning's uniforms are declared by js/phenomena/lightning.js)
 uniform float uPix; uniform float uFar; uniform float uFineK;    // size of one pixel (radians); how far clouds are drawn (km)
@@ -174,7 +176,11 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     Wv += wd * (uWindOn * uWindT);
   }
   // the drift of this layer: the place's wind, plus the wind grid's own drift where it is used (measured from the place)
-  vec3 q = vec3(p.x - Wv.x, h + uEvolve * B.x, p.z - Wv.y) / B.x + uSeed;
+  // The shape clock of this layer, and how far its lumps are pushed sideways. The clock moves the lumps up through the layer,
+  // and slow eddies push them sideways, so the shape turns over as it drifts (a domain warp; research/clouds/02).
+  float ev = gLay < 0.5 ? uEvol.x : uEvol.y, dv = gLay < 0.5 ? uDev.x : uDev.y;
+  vec3 q = vec3(p.x - Wv.x, h + ev * B.x, p.z - Wv.y) / B.x + uSeed;
+  q.xz += (vec2(noise(vec3(q.x * 0.6 + 3.1, ev * 0.7, q.z * 0.6)), noise(vec3(q.x * 0.6 + 9.7, ev * 0.7, q.z * 0.6 + 4.3))) - 0.5) * 2.0 * dv;
   vec2 w = p.xz + uCamXZ;                       // km from the chosen place
   // A mixed sky: some cells of the low layer are tall, the rest stop lower.
   float lt = 1.0;
@@ -197,7 +203,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   if (uReg.z > 0.0) az = clamp(az * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0023 + uSeed.xy, uSeed.z)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
   if (uSatW > 0.0) az = mix(az, pow(satCover(p.xz), 0.85), uSatW);      // from space, the satellite picture sets the cover
   if (uFeat.z > 0.5 && gLay < 0.5) { vec2 fd = p.xz - uFeat.xy; az = max(az, 0.95 * smoothstep(64.0, 9.0, dot(fd, fd))); }   // a storm stands over a funnel
-  float wxm = noise(vec3(q.x * 0.11, uEvolve * 0.25 + uSeed.z, q.z * 0.11));
+  float wxm = noise(vec3(q.x * 0.11, ev * 0.25 + uSeed.z, q.z * 0.11));
   float cov = mix(az * mix(0.45, 1.55, wxm), 1.0, smoothstep(0.82, 1.0, az));
   cov = clamp(cov * (1.0 - B.z * hn) + B.w * cov * smoothstep(0.55, 0.9, hn), 0.0, 1.0);
   if (abs(W.z) > 1.0) {                              // undulatus (after the cover patches are set): stretch the pattern across the wind, so the clumps line up in rows
@@ -216,14 +222,14 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float thr = mix(0.80, 0.30, cov);
   float d = clamp((n - thr) * (5.0 + 2.5 * heap - 2.0 * strat), 0.0, 1.0) * prof * (0.45 + 1.1 * n);
   if (cheap == 0 && d > 0.0) {
-    float e = abs(2.0 * fbm2(q * 4.3 + vec3(0.0, uEvolve * 3.0, 0.0)) - 1.0);
+    float e = abs(2.0 * fbm2(q * 4.3 + vec3(0.0, ev * 3.0, 0.0)) - 1.0);
     d = clamp(d - W.w * (1.0 - e) * (1.0 - d) * 0.55, 0.0, 1.0);
     // Close-up detail: finer and finer erosion, added only when one pixel is small enough to show it.
     float fp = gT * uPix / B.x;
     float w1 = 1.0 - smoothstep(0.3, 1.2, fp * 13.0);
     if (w1 > 0.0 && d > 0.0) {
       vec3 qw = q + (vec3(noise(q * 3.1 + 3.0), noise(q * 3.1 + 17.0), noise(q * 3.1 + 31.0)) - 0.5) * 0.24;   // bend the detail into wisps
-      d -= W.w * w1 * 0.55 * smoothstep(0.32, 0.68, noise(qw * 13.0 + vec3(0.0, uEvolve * 6.0, 0.0))) * (1.0 - d * 0.7);
+      d -= W.w * w1 * 0.55 * smoothstep(0.32, 0.68, noise(qw * 13.0 + vec3(0.0, ev * 6.0, 0.0))) * (1.0 - d * 0.7);
       float w2 = 1.0 - smoothstep(0.3, 1.2, fp * 41.0);
       if (w2 > 0.0) {
         d -= W.w * w2 * 0.40 * smoothstep(0.32, 0.68, noise(qw * 41.0)) * (1.0 - d * 0.7);
@@ -310,13 +316,13 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   float cs = cos(uCw.w); float sn = sin(uCw.w);
   vec2 u = vec2(cs * u0.x + sn * u0.y, -sn * u0.x + cs * u0.y) / uCw.z;
   u.x *= uC.z;
-  vec3 q = vec3(u, uEvolve * 0.6) + uSeed.zxy;
+  vec3 q = vec3(u, uEvol.z * 0.6) + uSeed.zxy;
   float warp = noise(q * 0.5 + 11.0);
   float n = fbm4(q + vec3(warp * 1.6, warp * 0.4, 0.0));
   // A mixed sky: patches of small ripples among the streaks.
   if (uCmix > 0.0) {
     float pm = smoothstep(0.52, 0.68, noise(vec3(u0 * 0.035, uSeed.y))) * uCmix;
-    if (pm > 0.0) n = mix(n, 0.35 + 0.5 * fbm2(vec3(u0 * 0.9, uEvolve) + uSeed), pm);
+    if (pm > 0.0) n = mix(n, 0.35 + 0.5 * fbm2(vec3(u0 * 0.9, uEvol.z) + uSeed), pm);
   }
   float cover = uC.y;
   if (uReg2.x > 0.0) cover = mix(cover, regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0).b, uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, length(w))));

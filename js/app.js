@@ -700,46 +700,30 @@
     $('saveView').addEventListener('click', function () {
       var wh = $('viewSize').value.split('x'); run($('saveView'), function (p) { return R.exportView(+wh[0], +wh[1], fileStem() + '_view.png', p); });
     });
-    // A time-lapse video at a high size: each frame is drawn in tiles like the pictures above (slow, sharp), kept as JPEG, then played into a recorder at 24 frames a second.
+    // A time-lapse video at a high size: each frame is drawn in tiles like the pictures above (slow, sharp) and encoded at its own timestamp (js/video.js).
     $('saveVideo').addEventListener('click', function () {
       if (R.busy || !S.model) return;
-      if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) { $('exportNote').textContent = 'This browser cannot record a video. Try Chrome, Edge or Firefox on a computer.'; return; }
+      if (!GC.Video || !GC.Video.ok()) { $('exportNote').textContent = 'This browser cannot encode video. Try Chrome, Edge or Firefox on a computer.'; return; }
       var wh = String(GC.settings.vidSize).split('x').map(Number), W = wh[0], H = wh[1], secs = +GC.settings.vidLen, FPS = +GC.settings.vidFps || 24, N = secs * FPS, cancel = false;
       $('cancelVideo').hidden = false; $('cancelVideo').onclick = function () { cancel = true; };
-      if (N * W * H * 0.3 > 1.5e9) { $('exportNote').textContent = 'That video would need more than about 1.5 GB of memory (' + N + ' frames at ' + W + ' × ' + H + '). Choose a smaller size, a shorter length or fewer frames a second in ⚙️.'; $('cancelVideo').hidden = true; return; }
-      var btn = $('saveVideo'), was = S.playing, simT0 = S.simT, clock0 = S.clock, blobs = [], note = $('exportNote');
+      var btn = $('saveVideo'), was = S.playing, simT0 = S.simT, clock0 = S.clock, note = $('exportNote');
       setPlaying(false); R.fineStop(); S.still = 0; btn.disabled = true;
-      function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+      // Frame i is drawn, then handed to the encoder with its own timestamp (js/video.js): no waiting in real time, so the
+      // speed of the device changes only how long the save takes, never how fast the video plays.
+      var vid = GC.Video.begin({ width: W, height: H, fps: FPS });
       function frame(i) {
         if (cancel) return Promise.reject(new Error('stopped'));
         if (i >= N) return Promise.resolve();
         S.simT = i / N * spanSec() * 0.999; R.clock = clock0 + i / FPS * 2;
         S.frame = S.model.at(S.simT, R.cam.alt); R.apply(S.frame);
         note.textContent = 'Drawing video frame ' + (i + 1) + ' of ' + N + '…';
-        return R._tiles(W, H, 0, null).then(function (cv) {
-          return new Promise(function (res, rej) { cv.toBlob(function (b) { b ? (blobs.push(b), res()) : rej(new Error('A frame was too large for this device.')); }, 'image/jpeg', 0.92); });
-        }).then(function () { return frame(i + 1); });
+        return R._tiles(W, H, 0, null).then(function (cv) { return vid.add(cv, i); }).then(function () { return frame(i + 1); });
       }
-      function encode() {
-        var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var ctx = cv.getContext('2d');
-        var stream = cv.captureStream(0), track = stream.getVideoTracks()[0], chunks = [];
-        var mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].filter(function (m) { return MediaRecorder.isTypeSupported(m); })[0] || '';
-        var rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: Math.round(W * H * 6) } : {});
-        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-        var stopped = new Promise(function (r) { rec.onstop = r; });
-        rec.start();
-        var k = 0;
-        function put() {
-          if (k >= blobs.length) { return sleep(200).then(function () { rec.stop(); return stopped; }); }
-          return createImageBitmap(blobs[k]).then(function (bm) { ctx.drawImage(bm, 0, 0); if (bm.close) bm.close(); track.requestFrame(); note.textContent = 'Recording ' + Math.round(k / blobs.length * 100) + '%…'; k++; return sleep(1000 / FPS); }).then(put);
-        }
-        return put().then(function () { return new Blob(chunks, { type: 'video/webm' }); });
-      }
-      frame(0).then(encode).then(function (blob) {
+      frame(0).then(function () { note.textContent = 'Encoding the video…'; return vid.finish(); }).then(function (blob) {
         var url = URL.createObjectURL(blob), a = document.createElement('a'), name = fileStem() + '_timelapse_' + W + 'x' + H + '.webm';
         a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
         note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
-      }).catch(function (e) { note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
+      }).catch(function (e) { vid.abort(); note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
         .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; if (was) setPlaying(true); });
     });
     $('savePano').addEventListener('click', function () {
