@@ -160,7 +160,6 @@
     return { strands: S, segs: segs, H: H, cg: cg, kind: kind, total: 0, grow: 0, top: H };
   };
   // path length over straight length of the main strand (for the check in node)
-  L.tortuosity = function (pts) { var s = 0; for (var i = 0; i < pts.length - 1; i++) s += len3(sub(pts[i + 1], pts[i])); return s / len3(sub(pts[pts.length - 1], pts[0])); };
   // The few points the shader draws: the main strand from 1.3 km above the cloud base to the ground, thinned to 26, and up to four branches that start below that, thinned to 5.
   // Output: array of { p: [x, y, z] (tree frame), w } where w < 0 on the first point of each strand.
   function thin(pts, n) { if (pts.length <= n) return pts.slice(); var o = [], k = (pts.length - 1) / (n - 1); for (var i = 0; i < n; i++) o.push(pts[Math.round(i * k)]); return o; }

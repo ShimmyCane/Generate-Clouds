@@ -36,3 +36,10 @@ The owner played a saved time lapse in VLC: the frame rate was wrong, each frame
 - **Result.** Headless, software GL, made-up replies (open-meteo and OSM blocked), autoplay off. Ten atlas scenes (cumulus, smoke-sunset, fog-valley-dawn, fog-bank-sea, lightning-near, moon-crescent, crepuscular-low, rainbow, twilight-red-undersides, sea) rendered at HEAD and here: all ten PNGs identical, debug state identical apart from the version. No page errors. The saved view PNG (1920 × 1080 still) hashes the same. Terrain height, mask and sea at 400 fixed points: identical. Map panel on the plain-grid fallback: identical.
 - **One difference was noise, not code.** The first moon-crescent pair differed in 327 pixels (stars). Two runs of HEAD differ from each other the same way: the renderer sets `uClock` from `performance.now()` so the stars twinkle. With the clock frozen, HEAD and this round are identical.
 - **Not verified in a browser:** real OpenStreetMap tiles and the Open-Meteo paths (both hosts blocked here; their arithmetic is checked bit for bit in node), the thunder sound (needs a user gesture), and a phone or iPad.
+## Round: aerosol sunsets (0.9.12)
+- Asked for the aerosol sunset (pink, red or orange from smoke, dust or haze) and for research. Built research notes in `research/aerosol-sunset/`, a reading-line file `js/phenomena/aerosol-sunset.js` with four low-sun scenes, and the codebase review.
+- Findings: the page's aerosol is grey and about 4 to 7 percent of the optical depth its own mapping states. Changing it changes every sky, so the shared air model is unchanged and the fix is left for a decision.
+- Prototype (scratch only, not committed): magnitude x20 plus a wavelength shape gave a strong red-orange sunset but a near-black horizon. Not acceptable yet.
+- Purple after sunset is real (ozone plus the red glow); the four post-sunset scenes were a biased sample. Sun-height test frames were faulty (camera not facing the sun) and are not used.
+- Codebase review: removed unused names only (app, renderer, weather, cloud, lightning). Clamp, lerp and helper consolidation are left as follow-ups.
+- Version 0.9.12.
