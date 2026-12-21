@@ -96,7 +96,6 @@
   // A new note: sent straight away when signed in.
   C.noteAdded = function () { if (session) C.sync(); };
   C.isSynced = function (id) { return !!synced[id]; };
-  C.signedIn = function () { return !!session; };
 
   C.check = function () {
     var out = GC.$('dbCheckOut'); out.textContent = '';

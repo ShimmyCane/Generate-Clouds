@@ -41,7 +41,7 @@ At AOD 1 the page's horizon sun keeps 10% of its clear-air green; the physics ke
 
 ## 3. Candidate faults (ranked by effect on the picture)
 
-1. **Magnitude of the aerosol column.** The vertical optical depth per haze unit is `BM × 1.15 × 1.2 km = 5.5e-3`. With `hz = 0.6 + 6.5 AOD`, the effective optical depth is `τ = 0.0033 + 0.036 × AOD`: 7% of the stated value at AOD 0.1, 4% at AOD 1, 3.6% at AOD 2 (computed from code). The haze is 15 to 30 times too thin for the data. The `0.6` offset also gives a faint aerosol (τ 0.0033) even in clean air.
+1. **Magnitude of the aerosol column.** The vertical optical depth per haze unit is `BM × 1.15 × 1.2 km = 5.5e-3`. With `hz = 0.6 + 6.5 AOD`, the effective optical depth is `τ = 0.0033 + 0.036 × AOD`: 7% of the stated value at AOD 0.1, 4% at AOD 1, 3.8% at AOD 2 (computed from code). The haze is 15 to 30 times too thin for the data. The `0.6` offset also gives a faint aerosol (τ 0.0033) even in clean air.
    - Consequence for the earlier twilight note: `research/twilight/01` section 6 found that haze "hardly changes the twilight sky". That holds for the page's thin haze (hz 0.6 to 3, which is an AOD of 0 to 0.37), not for real AOD. At AOD 0.3 and up the boundary-layer sun is gone by sun 0 (`01` section 3). The twilight result should carry that limit; this folder does not edit it.
 
 2. **Grey extinction, no Ångström exponent.** Nothing spectral in the aerosol, so the sun, the disc and the clouds never redden by aerosol (run, above). This is the main missing physics; the other faults matter once it is fixed.
