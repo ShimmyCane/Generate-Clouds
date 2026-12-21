@@ -34,3 +34,9 @@ The owner played a saved time lapse in VLC: the frame rate was wrong, each frame
 - Purple after sunset is real (ozone plus the red glow); the four post-sunset scenes were a biased sample. Sun-height test frames were faulty (camera not facing the sun) and are not used.
 - Codebase review: removed unused names only (app, renderer, weather, cloud, lightning). Clamp, lerp and helper consolidation are left as follow-ups.
 - Version 0.9.12.
+
+## Night sky: planets, Milky Way, Moon gains (0.9.13)
+
+- **Done:** the planets (`js/planets.js`) are drawn as steady points at night at their true places; the Milky Way band is drawn from `js/milkyway.js`, dimmed by a light-from-towns setting (Rural / Suburb / Town, default Rural) and by moonlight; the Moon's light is split into a sky gain (100) and a cloud gain (40).
+- **Checks:** the daytime scenes are bit-identical to HEAD (maximum difference 0). Mars is clamped to -2.0 as a labelled look choice; it does not engage in 2026-2029.
+- **Open:** the warm tint of moonlit clouds is reported, not fixed. The Milky Way numbers are approximate. Planets clip to white at night exposure. Details in `research/night-sky/03 built.md`.
