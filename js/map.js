@@ -6,12 +6,8 @@
   'use strict';
   var GC = window.GC = window.GC || {};
   var M = GC.Map = { lat: 20, lon: 0, zoom: 1, pin: null, place: null, favs: [], onPick: null, tilesOk: null };
-  var box, layer, marks, TS = 256;
-
-  function wx(lon, z) { return (lon + 180) / 360 * TS * Math.pow(2, z); }
-  function wy(lat, z) { var s = Math.sin(GC.rad(GC.clamp(lat, -85.05, 85.05))); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * Math.pow(2, z); }
-  function lonOf(x, z) { return x / (TS * Math.pow(2, z)) * 360 - 180; }
-  function latOf(y, z) { var n = Math.PI - 2 * Math.PI * y / (TS * Math.pow(2, z)); return GC.deg(Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))); }
+  var box, layer, marks;
+  var TS = GC.merc.TS, wx = GC.merc.x, wy = GC.merc.y, lonOf = GC.merc.lon, latOf = GC.merc.lat;   // Web Mercator, shared with js/osm.js (js/core.js)
 
   function mark(cls, lat, lon, text, title) {
     var w = box.clientWidth, h = box.clientHeight, world = TS * Math.pow(2, M.zoom);

@@ -18,7 +18,7 @@
   function phaseName(a) {
     return a < 0.03 || a > 0.97 ? 'New Moon' : a < 0.22 ? 'Waxing crescent' : a < 0.28 ? 'First quarter' : a < 0.47 ? 'Waxing gibbous' : a < 0.53 ? 'Full Moon' : a < 0.72 ? 'Waning gibbous' : a < 0.78 ? 'Last quarter' : 'Waning crescent';
   }
-  function sstep(a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  var sstep = GC.smooth;                                      // smoothstep from js/core.js
   function fmtIn(ms) { var m = Math.round(ms / 60000); return m < 90 ? m + ' minutes' : (m / 60).toFixed(1) + ' hours'; }
   function sig2(x) { var e = Math.pow(10, Math.floor(Math.log(x) / Math.LN10) - 1); return Math.round(x / e) * e; }
 

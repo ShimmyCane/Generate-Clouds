@@ -340,9 +340,7 @@
     return new Promise(function (resolve, reject) {
       cv.toBlob(function (blob) {
         if (!blob) { reject(new Error('The picture could not be saved (too large for this device).')); return; }
-        var a = document.createElement('a'), url = URL.createObjectURL(blob);
-        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        GC.saveBlob(blob, name);
         resolve({ name: name, width: cv.width, height: cv.height, bytes: blob.size });
       }, 'image/png');
     });

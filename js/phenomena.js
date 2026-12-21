@@ -33,6 +33,9 @@
     return p;
   };
 
+  // A reading line for a check: a tick or a cross, then the words for the case that holds (yes) or not (no).
+  P.check = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
+
   // ---- shader assembly ----
   function slot(name) { return P.list.map(function (p) { return p.glsl && p.glsl[name] ? '// --- ' + p.id + ' (' + name + ') ---\n' + p.glsl[name] : ''; }).join('\n'); }
   function decls() {

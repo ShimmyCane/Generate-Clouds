@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
-  GC.VERSION = '0.9.13';
+  GC.VERSION = '0.9.14';
 
   var KEY = 'gc.settings';
   GC.DEFAULTS = { quality: 'med', span: 60, play: 60, figures: 0, autoplay: 1, compass: 1, turn: 60, sound: 1, shake: 1, vidSize: '1920x1080', vidLen: 8, vidFps: 24, bar: 1, relief: 1, clouds: 1, lightPol: 0.2, showErrors: false };
@@ -42,11 +42,28 @@
 
   GC.clamp = function (x, a, b) { return Math.min(b, Math.max(a, x)); };
   GC.lerp = function (a, b, t) { return a + (b - a) * t; };
+  // Smoothstep: 0 below a, 1 above b, eased in between (the same curve as GLSL smoothstep).
+  GC.smooth = function (a, b, x) { var t = GC.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   GC.rad = function (d) { return d * Math.PI / 180; };
   GC.deg = function (r) { return r * 180 / Math.PI; };
   GC.pad = function (n) { return (n < 10 ? '0' : '') + n; };
   var POINTS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   GC.compass = function (degFromNorth) { return POINTS[Math.round((((degFromNorth % 360) + 360) % 360) / 22.5) % 16]; };
+  // Web Mercator on the map-tile grid (256-pixel tiles at zoom z). Shared by the map panel and the OSM ground colours.
+  var MERC_TS = 256;
+  GC.merc = {
+    TS: MERC_TS,
+    x: function (lon, z) { return (lon + 180) / 360 * MERC_TS * Math.pow(2, z); },
+    y: function (lat, z) { var s = Math.sin(GC.rad(GC.clamp(lat, -85.05, 85.05))); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * MERC_TS * Math.pow(2, z); },
+    lon: function (x, z) { return x / (MERC_TS * Math.pow(2, z)) * 360 - 180; },
+    lat: function (y, z) { var n = Math.PI - 2 * Math.PI * y / (MERC_TS * Math.pow(2, z)); return GC.deg(Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))); }
+  };
+  // Save a file to the device: a link is clicked, and the object URL is freed a little later.
+  GC.saveBlob = function (blob, name) {
+    var a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  };
   GC.$ = function (id) { return document.getElementById(id); };
   // How many network loads are running: a thin bar at the top of the page shows while any is.
   GC.busy = {
