@@ -3,7 +3,6 @@
 (function () {
   'use strict';
   var GC = window.GC, $ = GC.$, R = GC.Renderer, W = GC.Weather;
-  var DAY = 86400;                                  // the time lapse covers 24 hours of sky
   var S = {
     place: GC.PLACES[0], when: { now: true }, data: null, preset: null, ov: {}, model: null, frame: null,
     simT: 0, playing: false, autoLeft: 0, loops: 0, dirty: true, flash: 0, loading: false, clock: 0, spot: null, pendingCam: null,

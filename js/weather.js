@@ -394,5 +394,4 @@
     return out;
   }
 
-  W.cacheCount = function () { return readCache().length; };
 })();

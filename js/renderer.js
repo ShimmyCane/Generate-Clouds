@@ -68,7 +68,7 @@
 
   // The ground: a 128 x 128 half-float picture of height (red) and land or sea (green).
   var terrTex = null, regTex = null;
-  R.terrMax = 0.3; R.clock = 0; R.city = 0; R.regionOn = 0; R.feature = null; R.groundAtFeature = 0;
+  R.terrMax = 0.3; R.clock = 0; R.city = 0; R.regionOn = 0; R.feature = null;
   R.setTerrain = function (Tn) {
     if (terrTex) terrTex.dispose();
     terrTex = new THREE.DataTexture(Tn.tex, Tn.T, Tn.T, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -141,7 +141,6 @@
     U.uSat.value = satTex; R.satOn = 1;
     if (R.onWorld) R.onWorld();
   };
-  R.clearSat = function () { R.satOn = 0; if (satTex) { satTex.dispose(); satTex = null; } U.uSat.value = blank(); R.satW = 0; };
   // Ground colours from map tiles on the fine map's grid (js/osm.js): 128 x 128 RGBA bytes, row 0 = north.
   var osmTex = null;
   R.setOsm = function (data, T) {
@@ -351,5 +350,4 @@
   R.exportView = function (W, H, name, onProgress) { return renderTiles(W, H, 0, onProgress).then(function (cv) { return download(cv, name); }); };
   R.exportPano = function (W, name, onProgress) { return renderTiles(W, W / 2, 1, onProgress).then(function (cv) { return download(cv, name); }); };
   R._tiles = renderTiles;
-  R.maxTexture = function () { return renderer ? renderer.capabilities.maxTextureSize : 0; };
 })();
