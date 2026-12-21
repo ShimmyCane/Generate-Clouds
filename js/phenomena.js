@@ -55,8 +55,8 @@
     P.list.forEach(function (p) {
       var u = p.uniforms || {};
       Object.keys(u).forEach(function (n) {
-        var t = u[n], arr = /^vec4\[(\d+)\]$/.exec(t);
-        if (arr) { U[n] = { value: new Float32Array(4 * +arr[1]) }; return; }          // vec4 array: a flat Float32Array (4 numbers a point)
+        var t = u[n], arr = /^(vec4|vec3|float)\[(\d+)\]$/.exec(t);
+        if (arr) { U[n] = { value: new Float32Array((arr[1] === 'vec4' ? 4 : arr[1] === 'vec3' ? 3 : 1) * +arr[2]) }; return; }   // array: a flat Float32Array (4 numbers a point, 3 a vector, 1 a float)
         var v = t === 'float' || t === 'int' ? 0 : t === 'vec2' ? new THREE.Vector2() : t === 'vec3' ? new THREE.Vector3() : t === 'vec4' ? new THREE.Vector4() : null;
         U[n] = { value: v };
       });

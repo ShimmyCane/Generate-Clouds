@@ -6,7 +6,7 @@
    - js/shader.js: skyL() is sky() for any light; main() runs it with the Moon's light (and skips the Sun's call below -8 degrees); the stars are dimmed;
      clouds, ground, water and the rain veil are lit from uKeyDir (the Sun by day: the same picture; the Moon at night) instead of uSunDir; cirrus() adds moonHalo().
    This file: the disc (phase from the true Sun direction on a shaded sphere, rough dark plains, earthshine), the halo, the uniforms, the reading lines and the four Atlas scenes.
-   Moonlight is drawn with a display gain (GC.Moon.GAIN): a FITTED LOOK, NOT PHYSICS (see js/moon.js). */
+   Moonlight is drawn with two display gains (GC.Moon.GAIN_SKY for the sky, GAIN_CLOUD for the clouds and ground): FITTED LOOKS, NOT PHYSICS (see js/moon.js). */
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
@@ -42,7 +42,7 @@
     uniforms: { uMoon: 'vec4', uMoonE: 'vec4', uMoonDir: 'vec3', uMoonUp: 'vec3', uMoonRight: 'vec3', uMoonCol: 'vec3', uMoonMS: 'vec3', uKeyDir: 'vec3' },
     // uMoon: x disc radiance of a lit pixel (0: no disc), y cos(4 x radius) (the area the disc code looks at), z radius (rad), w the Moon's share of the sky light (0 by day)
     // uMoonE: x earthshine radiance, y the Moon's axis angle on the disc (rad), z star-light lost to moonlight (magnitudes), w halo / veil strength 0..1
-    // uMoonDir, uMoonUp (towards the zenith), uMoonRight (the observer's right): the disc's frame. uMoonCol: the Moon's light in sun units (22 x irr x GAIN x tint). uMoonMS: Atmo.ms for the Moon's height.
+    // uMoonDir, uMoonUp (towards the zenith), uMoonRight (the observer's right): the disc's frame. uMoonCol: the Moon's light in sun units (22 x irr x GAIN_SKY x tint). uMoonMS: Atmo.ms for the Moon's height.
     // uKeyDir: the direction that lights clouds, ground, water: the Sun by day, the Moon at night, a mean of the two between.
     glsl: {
       funcs: `
@@ -109,7 +109,7 @@ vec4 moonHalo(vec3 rd) {
     prepare: function (c) {
       var mn = Moon.pos(c.ms, c.place.lat, c.place.lon), el = mn.el, sunDown = c.sp.el < -4;
       var up = el > -0.83;
-      var note = 'What this is not: the Moon\'s dark plains are a rough pattern, not a map of craters; the phase, tilt, size, distance and brightness are computed. Moonlight is drawn with a display gain of about ' + Moon.GAIN + ' (the way a long exposure does), a fitted look and not physics, because a Moon at its real brightness is invisible next to the page\'s night. The moon illusion (a big Moon at the horizon) is not drawn: the Moon is its true size. Halo and glow are drawn from rules, not from measured ice. Eclipses, libration, a corona and moon dogs are not drawn.';
+      var note = 'What this is not: the Moon\'s dark plains are a rough pattern, not a map of craters; the phase, tilt, size, distance and brightness are computed. Moonlight is drawn with display gains (sky about ' + Moon.GAIN_SKY + ', clouds about ' + Moon.GAIN_CLOUD + '; the way a long exposure does), fitted looks and not physics, because a Moon at its real brightness is invisible next to the page\'s night. The clouds it lights come out warm, not silver. The moon illusion (a big Moon at the horizon) is not drawn: the Moon is its true size. Halo and glow are drawn from rules, not from measured ice. Eclipses, libration, a corona and moon dogs are not drawn.';
       if (!up && !sunDown) return { mn: mn };
       var ev = Moon.events(c.ms - 3 * 3600000, c.place.lat, c.place.lon), text, now = c.ms;
       var dist = Math.round(mn.distKm / 1000) * 1000, disc = (mn.radius * 2 * 180 / Math.PI).toFixed(2);
@@ -135,7 +135,7 @@ vec4 moonHalo(vec3 rd) {
     },
 
     frame: function (st, c) {
-      var m = c.moon, mn = m.mn, k = Moon.GAIN * mn.irr, el = mn.el;
+      var m = c.moon, mn = m.mn, k = Moon.GAIN_SKY * mn.irr, el = mn.el;
       // disc radiance of a lit pixel: the calibrated value, held below DISC_SHOWN after exposure so the dark plains stay readable at night exposure
       var d0 = Moon.DISC * mn.bright, d = el > -1.5 ? Math.min(d0, DISC_SHOWN / m.exposure) : 0, f = d0 > 0 ? d / d0 : 0;
       var ch = m.ch, gate = (c.highKey === 'cirrostratus' ? 1 : c.highKey === 'cirrus' ? 0.5 : 0) * Math.min(1, Math.max(0, (ch - 0.4) / 0.4)) * (1 - Math.max(m.cl, m.cm)) *

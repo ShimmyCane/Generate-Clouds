@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Generate Clouds</title>
-<link rel="stylesheet" href="css/style.css?v=0.9.13">
+<link rel="stylesheet" href="css/style.css?v=0.9.14">
 </head>
 <body data-panels="on">
 <div class="loadBar" id="loadBar" role="status" aria-label="Loading" hidden></div>
@@ -246,6 +246,9 @@
   <div class="setting"><label>Constellations</label>
     <div class="seg" data-key="figures"><button data-v="0" type="button">Off</button><button data-v="1" type="button">Lines and names</button></div>
     <p class="hint">Faint lines and names of fifteen constellations, where they are in the sky now. The bright stars are always drawn at night.</p></div>
+  <div class="setting"><label>Light from towns</label>
+    <div class="seg" data-key="lightPol"><button data-v="0.2" type="button">Rural</button><button data-v="0.5" type="button">Suburb</button><button data-v="0.8" type="button">Town</button></div>
+    <p class="hint">How much town light washes out the Milky Way at night. The band is dimmed, not removed; the planets and the stars are not affected.</p></div>
   <div class="setting"><label>How to move</label>
     <p class="hint">Pick a mode in the bottom bar. Look (the default) turns the view with one finger. On the ground, Walk moves you like a map. In the air, Orbit a cloud, then tap a cloud to circle it. High up, Pan moves the view across the Earth; when the drag ends, the centre becomes the new place, and Clouds turns the clouds on or off. Two fingers turn the view at any height; pinch or scroll zooms.</p></div>
   <div class="setting"><label>Play when a sky loads</label>
@@ -313,36 +316,40 @@
 <div id="errorsPanel" class="errorsPanel" hidden></div>
 
 <script src="js/vendor/three.min.js"></script>
-<script src="js/core.js?v=0.9.13"></script>
-<script src="js/sun.js?v=0.9.13"></script>
-<script src="js/moon.js?v=0.9.13"></script>
-<script src="js/presets.js?v=0.9.13"></script>
-<script src="js/weather.js?v=0.9.13"></script>
-<script src="js/skymodel.js?v=0.9.13"></script>
-<script src="js/terrain.js?v=0.9.13"></script>
-<script src="js/map.js?v=0.9.13"></script>
-<script src="js/audio.js?v=0.9.13"></script>
-<script src="js/phenomena.js?v=0.9.13"></script>
-<script src="js/bowdata.js?v=0.9.13"></script>
-<script src="js/phenomena/rainbow.js?v=0.9.13"></script>
-<script src="js/phenomena/crepuscular.js?v=0.9.13"></script>
-<script src="js/phenomena/twilight.js?v=0.9.13"></script>
-<script src="js/phenomena/moon.js?v=0.9.13"></script>
-<script src="js/phenomena/fog.js?v=0.9.13"></script>
-<script src="js/phenomena/lightning.js?v=0.9.13"></script>
-<script src="js/phenomena/aerosol-sunset.js?v=0.9.13"></script>
-<script src="js/shader.js?v=0.9.13"></script>
-<script src="js/renderer.js?v=0.9.13"></script>
-<script src="js/config.js?v=0.9.13"></script>
-<script src="js/world.js?v=0.9.13"></script>
-<script src="js/climo_data.js?v=0.9.13"></script>
-<script src="js/climo.js?v=0.9.13"></script>
-<script src="js/notes.js?v=0.9.13"></script>
-<script src="js/cloud.js?v=0.9.13"></script>
-<script src="js/stars_data.js?v=0.9.13"></script>
-<script src="js/stars.js?v=0.9.13"></script>
-<script src="js/osm.js?v=0.9.13"></script>
-<script src="js/video.js?v=0.9.13"></script>
-<script src="js/app.js?v=0.9.13"></script>
+<script src="js/core.js?v=0.9.14"></script>
+<script src="js/sun.js?v=0.9.14"></script>
+<script src="js/moon.js?v=0.9.14"></script>
+<script src="js/planets.js?v=0.9.14"></script>
+<script src="js/milkyway.js?v=0.9.14"></script>
+<script src="js/presets.js?v=0.9.14"></script>
+<script src="js/weather.js?v=0.9.14"></script>
+<script src="js/skymodel.js?v=0.9.14"></script>
+<script src="js/terrain.js?v=0.9.14"></script>
+<script src="js/map.js?v=0.9.14"></script>
+<script src="js/audio.js?v=0.9.14"></script>
+<script src="js/phenomena.js?v=0.9.14"></script>
+<script src="js/bowdata.js?v=0.9.14"></script>
+<script src="js/phenomena/rainbow.js?v=0.9.14"></script>
+<script src="js/phenomena/crepuscular.js?v=0.9.14"></script>
+<script src="js/phenomena/twilight.js?v=0.9.14"></script>
+<script src="js/phenomena/moon.js?v=0.9.14"></script>
+<script src="js/phenomena/planets.js?v=0.9.14"></script>
+<script src="js/phenomena/milkyway.js?v=0.9.14"></script>
+<script src="js/phenomena/fog.js?v=0.9.14"></script>
+<script src="js/phenomena/lightning.js?v=0.9.14"></script>
+<script src="js/phenomena/aerosol-sunset.js?v=0.9.14"></script>
+<script src="js/shader.js?v=0.9.14"></script>
+<script src="js/renderer.js?v=0.9.14"></script>
+<script src="js/config.js?v=0.9.14"></script>
+<script src="js/world.js?v=0.9.14"></script>
+<script src="js/climo_data.js?v=0.9.14"></script>
+<script src="js/climo.js?v=0.9.14"></script>
+<script src="js/notes.js?v=0.9.14"></script>
+<script src="js/cloud.js?v=0.9.14"></script>
+<script src="js/stars_data.js?v=0.9.14"></script>
+<script src="js/stars.js?v=0.9.14"></script>
+<script src="js/osm.js?v=0.9.14"></script>
+<script src="js/video.js?v=0.9.14"></script>
+<script src="js/app.js?v=0.9.14"></script>
 </body>
 </html>
