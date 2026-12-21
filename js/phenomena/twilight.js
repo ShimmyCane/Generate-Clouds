@@ -22,7 +22,7 @@
   GC.Phenomena.register({
     id: 'twilight', name: 'Twilight colours',
     prepare: function (c) {
-      var el = c.sp.el, dep = -el, mk = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
+      var el = c.sp.el, dep = -el, mk = GC.Phenomena.check;
       var note = 'What this is not: no volcanic or stratospheric aerosol (it is not in the weather data, so no second purple light), no moonlight, no ground light or city glow, no airglow. The reference uses a black ground and a standard ozone layer, so the colours are a physical estimate, not a photograph. Refraction is a constant lift of the sun for the shadow and the light path; the sun disc is not flattened.';
       var head, text;
       if (el > 8) return { dep: dep };

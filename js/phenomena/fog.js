@@ -16,9 +16,7 @@
   var GC = window.GC = window.GC || {};
   var Fog = GC.Fog = { built: { key: '', uses: false } };
 
-  function ss(a, b, x) { var t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }
-  function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
-  function lerp(a, b, t) { return a + (b - a) * t; }
+  var ss = GC.smooth, clamp = GC.clamp, lerp = GC.lerp;      // smoothstep, clamp and lerp from js/core.js
 
   // ---- the sun's history: hours since the last sunset, and the sunshine since the last sunrise ----
   // Walks back 36 hours in 10-minute steps (cached by minute). I is the integral of sin(elevation), ramped in over 0.03 to 0.13, from the sun's last climb through 1 degree (seconds).
@@ -166,7 +164,7 @@ vec3 fogApply(vec3 col, vec3 rd, float tG) {
       // reading line: when fog is drawn, reported, or the air came close
       var near = spread < 2.5 && st.wind < 3.5;
       if (e0.kind !== 'none' || st.fogCode || near || ov) {
-        var mk = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
+        var mk = GC.Phenomena.check;
         var h = Fog.sunHistory(c.ms, st.lat, st.lon), cm = Math.round(st.cmh * 100) + '%';
         var rep = st.fogCode || e0.kind === 'reported', mist = e0.kind === 'mist' || (e0.kind !== 'none' && e0.beta < 1.4 && e0.kind !== 'advection');
         var head = (mist && !rep ? 'Mist' : 'Fog') + ': ' + (ov ? 'set by this sample' : rep ? 'reported by the weather model' : e0.kind === 'advection' ? 'possible, wind over cool water' : e0.kind === 'none' ? 'not likely' : 'possible, the air allows it');

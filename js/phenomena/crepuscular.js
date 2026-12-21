@@ -9,7 +9,7 @@
   'use strict';
   var GC = window.GC = window.GC || {};
 
-  function ss(a, b, x) { var t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }
+  var ss = GC.smooth;                                         // smoothstep from js/core.js
 
   GC.Phenomena.register({
     id: 'crepuscular', name: 'Crepuscular rays',
@@ -61,7 +61,7 @@
       var strength = gCloud * gHaze * heavy;
       var okSun = sp.el > 0.3 && sp.el < 60, okCloud = c.covLow >= 0.08 && c.covLow <= 0.9, okBase = c.lowBase < 5, okHaze = tauV >= 0.05;
       if (sp.el > -2 && (c.covLow > 0.02 || okSun)) {
-        var mk = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
+        var mk = GC.Phenomena.check;
         var all = okSun && okCloud && okBase && okHaze && strength > 0.2;
         c.R.push({ icon: '🌤️', head: 'Crepuscular rays: ' + (all ? 'the data allows them' : 'not likely'),
           text: [mk(okSun, 'the sun is ' + Math.round(sp.el) + '° up' + (sp.el < 12 ? ', low, so its beams cross a long stretch of air' : ''), sp.el <= 0.3 ? 'the sun is at or below the horizon (the twilight sky takes over)' : 'the sun is high (' + Math.round(sp.el) + '°): shafts are short and pale'),

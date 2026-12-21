@@ -153,20 +153,16 @@
   }
   Tn.flat = function (place) { return build(madeUp(place || { lat: 0, lon: 0 }), 'made-up', ''); };
 
-  function sample(arr, x, z) {
-    var u = GC.clamp((x / (2 * SPAN) + 0.5) * T - 0.5, 0, T - 1), v = GC.clamp((z / (2 * SPAN) + 0.5) * T - 0.5, 0, T - 1);
+  // Bilinear on a T x T grid that covers -span to +span in x and z (span is SPAN for the coarse map, FSPAN for the fine one).
+  function sample(arr, x, z, span) {
+    var u = GC.clamp((x / (2 * span) + 0.5) * T - 0.5, 0, T - 1), v = GC.clamp((z / (2 * span) + 0.5) * T - 0.5, 0, T - 1);
     var i = Math.min(Math.floor(u), T - 2), j = Math.min(Math.floor(v), T - 2), fu = u - i, fv = v - j;
     return GC.lerp(GC.lerp(arr[j * T + i], arr[j * T + i + 1], fu), GC.lerp(arr[(j + 1) * T + i], arr[(j + 1) * T + i + 1], fu), fv);
   }
   function land(m) { var x = GC.clamp((m - 0.5) / 0.14, 0, 1); return x * x * (3 - 2 * x); }
-  function sampleFine(arr, x, z) {
-    var u = GC.clamp((x / (2 * FSPAN) + 0.5) * T - 0.5, 0, T - 1), v = GC.clamp((z / (2 * FSPAN) + 0.5) * T - 0.5, 0, T - 1);
-    var i = Math.min(Math.floor(u), T - 2), j = Math.min(Math.floor(v), T - 2), fu = u - i, fv = v - j;
-    return GC.lerp(GC.lerp(arr[j * T + i], arr[j * T + i + 1], fu), GC.lerp(arr[(j + 1) * T + i], arr[(j + 1) * T + i + 1], fu), fv);
-  }
   function fineWeight(x, z) { if (!Tn.fineHi) return 0; var e = Math.sqrt(x * x + z * z), t = GC.clamp((e - 0.7 * FSPAN) / (0.3 * FSPAN), 0, 1); return 1 - t * t * (3 - 2 * t); }
-  function hAt(x, z) { var w = fineWeight(x, z), h = sample(Tn.hi, x, z); return w > 0 ? GC.lerp(h, sampleFine(Tn.fineHi, x, z), w) : h; }
-  function mAt(x, z) { var w = fineWeight(x, z), m = sample(Tn.mk, x, z); return w > 0 ? GC.lerp(m, sampleFine(Tn.fineMk, x, z), w) : m; }
+  function hAt(x, z) { var w = fineWeight(x, z), h = sample(Tn.hi, x, z, SPAN); return w > 0 ? GC.lerp(h, sample(Tn.fineHi, x, z, FSPAN), w) : h; }
+  function mAt(x, z) { var w = fineWeight(x, z), m = sample(Tn.mk, x, z, SPAN); return w > 0 ? GC.lerp(m, sample(Tn.fineMk, x, z, FSPAN), w) : m; }
   Tn.maskAt = function (x, z) { return mAt(x, z); };
   Tn.isSea = function (x, z) { return mAt(x, z) < 0.5; };
   Tn.heightAt = function (x, z) { return hAt(x, z) * land(mAt(x, z)); };          // km, without the small relief

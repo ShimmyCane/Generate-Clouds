@@ -14,7 +14,7 @@
   var ctx = null, noise = null, white = null;
   var A = GC.Audio = { played: 0 };
 
-  function sstep(a, b, x) { var t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  var sstep = GC.smooth;                                      // smoothstep from js/core.js
   var P = A.phys = {
     HEARD_KM: 24,                                                     // beyond this the page says "too far to hear"
     speed: function (T) { return 0.3313 * Math.sqrt(1 + (T == null ? 20 : T) / 273.15); },          // km/s
