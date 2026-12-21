@@ -22,7 +22,7 @@
   var LINE_GAIN = 5;                  // peak brightness of the channel line (the per-frame mean of a 6 ms pulse is about a third of its peak)
   var TAU_CLOUD = 0.02, TAU_LINE = 0.006;
 
-  function clamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
+  var clamp = GC.clamp;                                       // clamp from js/core.js
   function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function gauss(r) { var u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
   function poisson(r, lam) { var l = Math.exp(-lam), k = 0, p = 1; do { k++; p *= r(); } while (p > l); return k - 1; }

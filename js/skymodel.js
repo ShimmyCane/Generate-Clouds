@@ -28,7 +28,7 @@
   };
   GC.LOW_TYPES = LOW;
 
-  function sstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  var sstep = GC.smooth;                                      // smoothstep from js/core.js
   function pct(x) { return Math.round(x * 100) + '%'; }
   function km(x) { return (x < 1 ? Math.round(x * 1000) + ' m' : x.toFixed(1) + ' km'); }
   function seedFrom(place, utcMs, shuffle) {

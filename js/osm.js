@@ -7,10 +7,9 @@
   'use strict';
   var GC = window.GC = window.GC || {};
   var Osm = GC.Osm = { ok: false, key: '', data: null, T: 128 };
-  var Z = 14, TS = 256, NT = 5, KEY_PREFIX = 'osm';
+  var Z = 14, TS = GC.merc.TS, NT = 5, KEY_PREFIX = 'osm';
+  var wx = GC.merc.x, wy = GC.merc.y;               // Web Mercator, shared with js/map.js (js/core.js)
 
-  function wx(lon, z) { return (lon + 180) / 360 * TS * Math.pow(2, z); }
-  function wy(lat, z) { var s = Math.sin(GC.rad(GC.clamp(lat, -85.05, 85.05))); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TS * Math.pow(2, z); }
   function tileImg(x, y) {
     var n = Math.pow(2, Z);
     return new Promise(function (resolve, reject) {

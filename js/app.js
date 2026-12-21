@@ -719,8 +719,8 @@
         return R._tiles(W, H, 0, null).then(function (cv) { return vid.add(cv, i); }).then(function () { return frame(i + 1); });
       }
       frame(0).then(function () { note.textContent = 'Encoding the video…'; return vid.finish(); }).then(function (blob) {
-        var url = URL.createObjectURL(blob), a = document.createElement('a'), name = fileStem() + '_timelapse_' + W + 'x' + H + '.webm';
-        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+        var name = fileStem() + '_timelapse_' + W + 'x' + H + '.webm';
+        GC.saveBlob(blob, name);
         note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
       }).catch(function (e) { vid.abort(); note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
         .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; if (was) setPlaying(true); });

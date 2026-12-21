@@ -5,6 +5,10 @@
   'use strict';
   var GC = window.GC = window.GC || {};
   var W = GC.Weather = {};
+  // Day arithmetic for the forecast window. daysAgo is how many days back a time is (negative: ahead).
+  var DAY_MS = 86400000;
+  var AHEAD_DAYS = 15, MARINE_AHEAD_DAYS = 7, ARCHIVE_DAYS = 85;   // Open-Meteo: forecasts about 15 days ahead (sea, 7), the archive from about 85 days back
+  function daysAgo(ms) { return (Date.now() - ms) / DAY_MS; }
 
   var HOSTS = {
     forecast: 'https://api.open-meteo.com/v1/forecast',
@@ -70,16 +74,16 @@
       '&hourly=' + vars.join(',') + '&timezone=auto';
     if (host !== HOSTS.air) u += '&wind_speed_unit=ms';
     if (local) {
-      var d0 = local.slice(0, 10), d1 = dayStr(W.localToMs(local) + 86400000);
+      var d0 = local.slice(0, 10), d1 = dayStr(W.localToMs(local) + DAY_MS);
       u += '&start_date=' + d0 + '&end_date=' + d1;
     } else u += '&past_days=1&forecast_days=2';
     return u;
   }
 
   function fetchRecord(place, local) {
-    var ageDays = local ? (Date.now() - W.localToMs(local)) / 86400000 : 0;
-    if (ageDays < -15) return Promise.reject(new Error('Forecasts reach about 15 days ahead. Pick an earlier date.'));
-    var useArchive = ageDays > 85;
+    var ageDays = local ? daysAgo(W.localToMs(local)) : 0;
+    if (ageDays < -AHEAD_DAYS) return Promise.reject(new Error('Forecasts reach about 15 days ahead. Pick an earlier date.'));
+    var useArchive = ageDays > ARCHIVE_DAYS;
     var host = useArchive ? HOSTS.archive : HOSTS.forecast;
     var full = CORE.concat(useArchive ? ARCH : EXTRA);
     var main = fetchJson(buildUrl(host, place, full, local)).catch(function (e) {
@@ -147,8 +151,8 @@
   // Sea (waves and tide) for every hour: two calls, so a refusal of tide never costs the waves.
   W.marineSeries = function (place, startMs) {
     var none = []; for (var k = 0; k < HOURS; k++) none.push(null);
-    var ageDays = (Date.now() - startMs) / 86400000;
-    if (ageDays < -7 || ageDays > 85) return Promise.resolve(none);
+    var ageDays = daysAgo(startMs);
+    if (ageDays < -MARINE_AHEAD_DAYS || ageDays > ARCHIVE_DAYS) return Promise.resolve(none);
     var q = '?latitude=' + place.lat.toFixed(3) + '&longitude=' + place.lon.toFixed(3) + '&timezone=GMT&start_date=' + utcDay(startMs) + '&end_date=' + utcDay(startMs + 25 * 3600000) + '&hourly=';
     function idx(j, name, key) { var k = j && j.hourly && j.hourly.time ? j.hourly.time.indexOf(key) : -1; return (k < 0 || !j.hourly[name]) ? null : (j.hourly[name][k] == null ? null : j.hourly[name][k]); }
     var waves = fetchJson(HOSTS.marine + q + 'wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,wind_wave_height,wind_wave_direction,wind_wave_period,ocean_current_velocity,ocean_current_direction', 12000).catch(function (e) {
@@ -172,13 +176,13 @@
   W.gridSeries = function (place, startMs, spec) {
     spec = spec || W.REGION;
     var n = spec.N, half = (n - 1) / 2, kx = Math.max(111.2 * Math.cos(GC.rad(place.lat)), 5), lats = [], lons = [];
-    var ageDays = (Date.now() - startMs) / 86400000;
-    if (ageDays < -15) return Promise.resolve(null);
+    var ageDays = daysAgo(startMs);
+    if (ageDays < -AHEAD_DAYS) return Promise.resolve(null);
     for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
       lats.push(GC.clamp(place.lat - (r - half) * spec.STEP / 111.2, -89, 89).toFixed(3));
       lons.push((((place.lon + (c - half) * spec.STEP / kx + 540) % 360) - 180).toFixed(3));
     }
-    var url = (ageDays > 85 ? HOSTS.archive : HOSTS.forecast) + '?latitude=' + lats.join(',') + '&longitude=' + lons.join(',') +
+    var url = (ageDays > ARCHIVE_DAYS ? HOSTS.archive : HOSTS.forecast) + '?latitude=' + lats.join(',') + '&longitude=' + lons.join(',') +
       '&hourly=cloud_cover_low,cloud_cover_mid,cloud_cover_high&timezone=GMT&start_date=' + utcDay(startMs) + '&end_date=' + utcDay(startMs + 25 * 3600000);
     return fetchJson(url, 14000).then(function (j) {
       var list = Array.isArray(j) ? j : [j];
@@ -201,8 +205,8 @@
   // Returns an array per hour of { L, M, H } (low, mid, high layer), each Float32Array of 63 x 2 values.
   W.WIND_NX = 9; W.WIND_NY = 7;
   W.windSeries = function (startMs) {
-    var ageDays = (Date.now() - startMs) / 86400000;
-    if (ageDays < -15 || ageDays > 85) return Promise.resolve(null);
+    var ageDays = daysAgo(startMs);
+    if (ageDays < -AHEAD_DAYS || ageDays > ARCHIVE_DAYS) return Promise.resolve(null);
     var NX = W.WIND_NX, NY = W.WIND_NY, lats = [], lons = [];
     for (var j = 0; j < NY; j++) for (var i = 0; i < NX; i++) {
       lats.push(GC.clamp(-90 + 30 * j, -89.9, 89.9).toFixed(1)); lons.push((-180 + 45 * i).toFixed(1));

@@ -45,7 +45,7 @@
       if (c.pKind === 3) bow *= 0.5;
       if (c.pKind === 1 || sp.el > 0 && sp.el < 42 && (c.showers || c.storm)) {
         var okSun = sp.el > 0 && sp.el < 42, okRain = c.pKind === 1, okBroken = c.covLow >= 0.15 && c.covLow <= 0.85 && c.covMid < 0.7 && c.covHigh < 0.85, okDrops = bow >= 0.7;
-        var mk = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
+        var mk = GC.Phenomena.check;
         c.R.push({ icon: '🌈', head: 'Rainbow: ' + (okSun && okRain && okBroken && okDrops ? 'the data allows one' : 'not likely'),
           text: [mk(okRain, 'rain is falling', 'no rain is falling'),
             mk(okSun, 'the sun is ' + Math.round(sp.el) + '° up, so a bow can rise ' + Math.round(42 - sp.el) + '° above the horizon opposite it (toward ' + GC.compass(sp.az + 180) + ')', 'the sun is ' + (sp.el <= 0 ? 'below the horizon' : Math.round(sp.el) + '° up, too high: the bow would be under the horizon (it needs under 42°)')),
