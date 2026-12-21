@@ -214,7 +214,12 @@
     var sp = GC.Sun.pos(ms, S.place.lat, S.place.lon);
     var mp = p.cam.toward === 'moon' ? GC.Moon.pos(ms, S.place.lat, S.place.lon) : null;       // toward 'moon': face it, and look at its height less cam.below degrees
     if (mp) R.cam.pitch = GC.clamp(mp.el - (p.cam.below || 0), 0, 85);
-    R.cam.yaw = mp ? mp.az : p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
+    // toward 'planet' (cam.planet: a planet's name) or 'sky' (cam.ra, cam.dec in degrees): face that point of the sky at this moment (js/planets.js, js/stars.js)
+    var sk = null;
+    if (p.cam.toward === 'planet') { GC.Planets.list(ms, S.place.lat, S.place.lon).forEach(function (q) { if (q.name === p.cam.planet) sk = { alt: q.alt, az: q.az }; }); }
+    if (p.cam.toward === 'sky') sk = GC.Stars.altaz(p.cam.ra, p.cam.dec, S.place.lat, S.place.lon, ms);
+    if (sk) R.cam.pitch = GC.clamp(sk.alt - (p.cam.below || 0), 0, 85);
+    R.cam.yaw = mp ? mp.az : sk ? sk.az : p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
     R.cam.yaw = (R.cam.yaw + (p.cam.turn || 0) + 360) % 360;                 // cam.turn: degrees to the right of that direction (a scene that wants the sun just out of frame)
     setAltSlider(R.cam.alt);
     showData(W.sampleTimeline(p.wx, ms, off));

@@ -266,7 +266,7 @@
       };
       var LS = wm < 0.999 ? lights(s, [1, 1, 1]) : { sun0: [0, 0, 0], sun1: [0, 0, 0], sunC: [0, 0, 0], amb: [0, 0, 0] }, keyDir = s, LM = null;
       if (wm > 0) {
-        var mk = GC.Moon.GAIN * mn.irr; LM = lights(mn.dir, [mk * GC.Moon.TINT[0], mk * GC.Moon.TINT[1], mk * GC.Moon.TINT[2]]);
+        var mk = GC.Moon.GAIN_CLOUD * mn.irr; LM = lights(mn.dir, [mk * GC.Moon.TINT[0], mk * GC.Moon.TINT[1], mk * GC.Moon.TINT[2]]);
         var mix = function (a, b) { return a.map(function (v, i) { return v * (1 - wm) + b[i] * wm; }); };
         var lumK = function (c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
         var wS = (1 - wm) * lumK(LS.sunC), wM = wm * lumK(LM.sunC), wT = wS + wM;     // the key light's direction: the two directions weighted by how much light each gives
@@ -279,8 +279,8 @@
       var horOf = function (d) { var h = [0, 0, 0]; for (var hk = 0; hk < 4; hk++) { var ha = hk * Math.PI / 2 + 0.6, hc = GC.Atmo.sky(0.002, [Math.sin(ha) * 0.9945, 0.1045, -Math.cos(ha) * 0.9945], d, hz, tint); h[0] += hc[0] / 4; h[1] += hc[1] / 4; h[2] += hc[2] / 4; } return h; };
       var hor = wm < 0.999 ? horOf(s) : [0, 0, 0], skyZen = wm < 0.999 ? GC.Atmo.sky(0.002, [0, 1, 0], s, hz, tint) : [0, 0, 0];
       if (wm > 0) {
-        var mkey = Math.floor(ms / 60000) + '|' + GC.Moon.GAIN;
-        if (!moonSky || moonSky.k !== mkey) { var kk = GC.Moon.GAIN * mn.irr; moonSky = { k: mkey, hor: horOf(mn.dir).map(function (v, i) { return v * kk * GC.Moon.TINT[i]; }), zen: GC.Atmo.sky(0.002, [0, 1, 0], mn.dir, hz, tint).map(function (v, i) { return v * kk * GC.Moon.TINT[i]; }) }; }
+        var mkey = Math.floor(ms / 60000) + '|' + GC.Moon.GAIN_SKY;
+        if (!moonSky || moonSky.k !== mkey) { var kk = GC.Moon.GAIN_SKY * mn.irr; moonSky = { k: mkey, hor: horOf(mn.dir).map(function (v, i) { return v * kk * GC.Moon.TINT[i]; }), zen: GC.Atmo.sky(0.002, [0, 1, 0], mn.dir, hz, tint).map(function (v, i) { return v * kk * GC.Moon.TINT[i]; }) }; }
         hor = hor.map(function (v, i) { return v * (1 - wm) + moonSky.hor[i] * wm; }); skyZen = skyZen.map(function (v, i) { return v * (1 - wm) + moonSky.zen[i] * wm; });
       }
       var up = Math.max(s[1], 0);
@@ -292,6 +292,7 @@
       var fall = Math.exp(-(camAlt || 0) / 6);
       var exposure = clamp(0.26 / scene, 0.35, 110);
       phCtx.moon = { mn: mn, wm: wm, keyDir: keyDir, moonC: LM && LM.sunC, ch: ch, cl: cl, cm: cm, exposure: exposure, night: night };   // for js/phenomena/moon.js
+      phCtx.frameMs = ms;                                                    // the moment of this frame (the planets and the Milky Way move with it)
       var ph = GC.Phenomena.frame(phState, phCtx, simT);
       // Rain uses the cloud up: through the hour, heavy rain thins the low cloud and the rain cells shrink; a strong wind carries the cell away sooner. New cells come back toward the next hour.
       // A fitted rule, not a measurement; hand-set rain (ov.precipI) is left as set.

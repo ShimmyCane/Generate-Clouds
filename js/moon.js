@@ -1,7 +1,7 @@
 /* Generate Clouds — the Moon: where it is, how much of it is lit, how far, how bright.
    GC.Moon.pos(utcMs, lat, lon) -> { el, az, dir, up, right, sunDir, phase (age 0..1), illum, alpha, limbAngle, axisAngle, distKm, distRel, radius, bright, irr }
    GC.Moon.events(dayStartMs, lat, lon) -> { rise, set };  GC.Moon.starLoss(m) -> magnitudes;  GC.Moon.phaseFn(alpha).
-   The display constants (GAIN, TINT, DISC, EARTHSHINE) are at the top of the file, in one place, for tuning.
+   The display constants (GAIN_SKY, GAIN_CLOUD, TINT, DISC, EARTHSHINE) are at the top of the file, in one place, for tuning.
    Low-precision lunar series (Meeus, Astronomical Algorithms ch. 47, 27 longitude / 18 distance / 12 latitude terms plus
    the planetary corrections): about 2 arcminutes in position. The Moon's disc is 0.52 degrees, so that is a few
    hundredths of its width; the phase and the crescent's tilt come out of the same numbers. */
@@ -9,10 +9,13 @@
   'use strict';
   var GC = window.GC = window.GC || {};
   var rad = GC.rad, deg = GC.deg, Moon = GC.Moon = {};
-  // Display constants (js/phenomena/moon.js uses them). GAIN is a FITTED LOOK, NOT PHYSICS: real moonlight is 1/398 000 of sunlight, about 460 times
-  // fainter than the page's night floor, which already stands for a long camera exposure. The Moon's light (sky, clouds, ground) is multiplied by
-  // GAIN so that a moonlit night reads against that floor, with the physical ratios kept (cloud against sky, one phase against another). Range 150 to 500 by eye, never above 800.
-  Moon.GAIN = 150;
+  // Display constants (js/phenomena/moon.js uses them). The gains are FITTED LOOKS, NOT PHYSICS: real moonlight is 1/398 000 of sunlight, about 460 times
+  // fainter than the page's night floor, which already stands for a long camera exposure. Two gains (research/moon/06 sky gain.md):
+  // GAIN_SKY lights the moonlit sky (the glow round the Moon), GAIN_CLOUD lights the clouds, ground, water and the halo. Each is multiplied by the
+  // Moon's irradiance, so the physical ratios inside each group are kept. Sky 100 with cloud 40 (ratio 2.5) gives a dim moonlit sky and silver,
+  // not day-bright, clouds. The cloud light is warm (TINT); that is a known issue, reported and not hidden (research/moon/06, "Open").
+  Moon.GAIN_SKY = 100;
+  Moon.GAIN_CLOUD = 40;
   Moon.TINT = [1.14, 1.0, 0.80];     // moonlight is redder than sunlight (the lunar surface reddens it)
   Moon.DISC = 0.26;                  // radiance of a lit pixel at full phase, page units (the page's day sky is dim, so this is a calibration, not a measurement)
   Moon.EARTHSHINE = 0.004;           // earthshine, as a share of DISC, times (1 - lit fraction): about 40 times physical so that it reads at night exposure
