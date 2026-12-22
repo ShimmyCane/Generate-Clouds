@@ -101,10 +101,11 @@
   }
   Tn.clearFine = function () { Tn.fineSpan = 0; Tn.fineHi = null; Tn.fineMk = null; Tn.fineTex = null; Tn.fineMax = 0; Tn.fineKey = ''; localStats(); };
   // Load the fine map for a place: saved copy, then the elevation service. No made-up version: without data there is no fine map.
-  Tn.loadFine = function (place) {
+  Tn.loadFine = function (place, savedOnly) {
     var key = placeKey(place), saved = GC.store.get(FKEY, []);
     if (!Array.isArray(saved)) saved = [];
     for (var i = 0; i < saved.length; i++) if (saved[i].key === key && saved[i].m && saved[i].m.length === FN * FN) return Promise.resolve(buildFine(saved[i].m, key));
+    if (savedOnly) return Promise.resolve(null);
     return GC.Weather.elevations(Tn.finePoints(place)).then(function (m) {
       saved = saved.filter(function (s) { return s.key !== key; }); saved.unshift({ key: key, m: m });
       while (saved.length > FKEEP) saved.pop();
@@ -115,11 +116,13 @@
 
   function placeKey(p) { return p.lat.toFixed(2) + ',' + p.lon.toFixed(2); }
 
-  // Load the ground for a place: saved copy, then the elevation service, then made-up land.
-  Tn.load = function (place) {
+  // Load the ground for a place: saved copy, then the elevation service, then made-up land. savedOnly: no request.
+  Tn.load = function (place, savedOnly) {
     var key = placeKey(place), saved = GC.store.get(KEY, []);
     if (!Array.isArray(saved)) saved = [];
     for (var i = 0; i < saved.length; i++) if (saved[i].key === key && saved[i].m && saved[i].m.length === N * N) return Promise.resolve(build(saved[i].m, 'data', key));
+    function invent() { return worldPixels().then(function (px) { return build(madeUp(place, px), 'made-up', key); }, function () { return build(madeUp(place), 'made-up', key); }); }
+    if (savedOnly) return invent();
     return GC.Weather.elevations(Tn.points(place)).then(function (m) {
       saved = saved.filter(function (s) { return s.key !== key; }); saved.unshift({ key: key, m: m });
       while (saved.length > KEEP) saved.pop();
@@ -127,7 +130,7 @@
       return build(m, 'data', key);
     }, function (e) {
       GC.logError('Ground: ' + ((e && e.name === 'AbortError') ? 'no answer in time' : (e && e.message) || 'no connection') + '. Showing made-up land where the Earth picture has land, and sea where it has water.');
-      return worldPixels().then(function (px) { return build(madeUp(place, px), 'made-up', key); }, function () { return build(madeUp(place), 'made-up', key); });
+      return invent();
     });
   };
   // The Earth picture read back on the CPU (2048 x 1024), so made-up ground keeps the real coast: land where the picture is land, sea where it is water.

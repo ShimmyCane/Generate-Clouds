@@ -119,7 +119,7 @@
 
 ## Notes review (open notes from the studio database)
 - Done: loading bar 3 px -> 8 px; walking joystick (lower left, only on the ground; shows, no errors; movement by drag not yet checked on a device).
-- Not done: panels incl. bottom bar minimise after 10 s; initial-view priority and 2 s deferred build; ground square from above; beach shoreline; rain direction vs wind and rain-cloud dissipation; high-resolution video export (no video export exists yet).
+- Not done: panels incl. bottom bar minimise after 10 s; initial-view priority and 2 s deferred build (0.9.16 does the data half: show saved first, fetch when quiet); ground square from above; beach shoreline; rain direction vs wind and rain-cloud dissipation; high-resolution video export (no video export exists yet).
 
 ## 0.9.10 (studio notes): to confirm on a device
 - Joystick drag, shoreline with real height data, rain lean when turning, rain-cell thinning, 4K video memory use.
@@ -135,3 +135,8 @@
 - [ ] Frame time on iPad with fractus (two extra noise calls per march step in the low layer, only when gusty).
 - [ ] Refit the second-order fill table (`Atmo.ms`) with the new red ozone number.
 - [ ] The "Stratocumulus in rows" sample now has only a faint pink strip on the horizon.
+
+## 0.9.16 (show first, fetch when quiet): to confirm on a device
+- How long the first picture takes on a real computer. Headless software rendering took 8 to 12 s, mostly drawing; if it is slow on a real GPU too, the next thing to look at is building the shader.
+- Whether 4 s of quiet is the right wait.
+- City places: the Milky Way is still drawn at the Settings strength (rural by default), though a city would hide it.

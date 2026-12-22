@@ -499,7 +499,12 @@ vec3 landColor(vec3 pl, float t) {
   c *= (0.72 + 0.56 * noise(vec3(w * 2.6, 2.0))) * (0.86 + 0.28 * noise(vec3(w * 31.0, 8.0)));      // fields and scrub, so the land is not one flat colour
   float sh = cloudShadow(pl);
   vec3 col = c * 1.2 * (uSun0 * max(dot(n, uKeyDir), 0.0) * sh * 0.32 + uAmbTop * (0.55 + 0.45 * n.y));
-  col += vec3(1.0, 0.72, 0.38) * 0.0035 * urban * uNight * step(0.82, hash12(floor(w * 46.0)));
+  if (urban * uNight > 0.0) {                      // lights: small soft dots; where one is under a pixel across, their average (no tiles, no sparkle)
+    vec2 lc = floor(w * 46.0); vec2 at = fract(w * 46.0) - 0.5 - (vec2(hash12(lc + 3.0), hash12(lc + 9.0)) - 0.5) * 0.5;
+    float lamp = step(0.82, hash12(lc)) * (1.0 - smoothstep(0.08, 0.2, length(at)));
+    float px = length(vec3(w - uCamXZ, uAlt)) * uPix * 46.0;
+    col += vec3(1.0, 0.72, 0.38) * 0.0035 * urban * uNight * mix(3.0 * lamp, 0.03, smoothstep(0.15, 0.6, px));
+  }
   float outside = smoothstep(0.7 * uTerr.x, uTerr.x, length(w));
   if (outside > 0.0 && uWorldP.z > 0.5) {                          // far from the place: the real Earth, lit by the sun
     vec3 wc = pow(worldTex(pl.xz), vec3(2.2)) * (0.86 + 0.28 * noise(vec3(w * 0.45, 5.0)));

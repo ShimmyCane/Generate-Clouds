@@ -5,13 +5,19 @@
   var GC = window.GC, $ = GC.$, R = GC.Renderer, W = GC.Weather;
   var S = {
     place: GC.PLACES[0], when: { now: true }, data: null, preset: null, ov: {}, model: null, frame: null,
-    simT: 0, playing: false, autoLeft: 0, loops: 0, dirty: true, flash: 0, loading: false, clock: 0, spot: null, pendingCam: null,
+    simT: 0, playing: false, autoLeft: 0, loops: 0, dirty: true, flash: 0, clock: 0, spot: null, pendingCam: null,
+    seq: 0, shownFor: -1, wantFetch: false, wantNow: true, ready: null, loadingKey: '', loadingJob: null, lastAct: 0,
     thunder: null, wideKey: '', nav: 'look', zone: '', regKey: '', starKey: '', satDone: false, satBusy: false, satRetry: 0, moveTimer: 0, pick: null
   };
   GC.state = S;
 
   // ---------- small UI helpers ----------
   function setPill(src, text) { var p = $('statusPill'); p.dataset.src = src; p.textContent = text; }
+  function setSourcePill(src, why) {                          // why: the reason a forecast could not be had
+    var text = { live: '🛰️ Live data', cache: '💾 Saved copy', near: '📍 Nearby weather', sample: '❔ No weather yet', atlas: '🗂️ Atlas sample' }[src] || src;
+    setPill(src, why ? (src === 'sample' ? '⚠️ No weather data' : text + ' · ⚠️ no forecast') : text);
+    $('statusPill').title = why || 'Where the weather numbers came from';
+  }
   function placeLabel() { return S.place.name + (S.place.region ? ', ' + S.place.region : ''); }
   function fmtDur(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + GC.pad(sec % 60); }
   function localAt(simT) { return S.data ? W.msToLocal(S.data.utcMs + S.data.offsetSec * 1000 + simT * 1000) : ''; }
@@ -95,10 +101,9 @@
     $('when').value = S.data.localStr;
     showSpot();
     $('lat').value = S.place.lat.toFixed(2); $('lon').value = S.place.lon.toFixed(2);
-    var src = S.preset ? 'atlas' : tl.source;
-    setPill(src, { live: '🛰️ Live data', cache: '💾 Saved copy', sample: '📦 Sample sky', atlas: '🗂️ Atlas sample' }[src] || src);
+    setSourcePill(S.preset ? 'atlas' : tl.source, S.preset ? '' : tl.why);
     $('loadNote').textContent = S.preset ? 'Made-up weather for "' + S.preset.name + '". Press Generate this sky for the real data.' : (tl.note || (tl.archive ? 'From the long-term archive: no pressure-level wind, storm energy or air quality that far back.' : ''));
-    $('dataLine').textContent = (S.preset ? 'Atlas sample (made-up weather). ' : { live: 'Live from Open-Meteo: 24 hours from the start time. ', cache: 'Saved copy on this device. ', sample: 'Bundled sample sky. ' }[tl.source]) + (tl.note || '');
+    $('dataLine').textContent = (S.preset ? 'Atlas sample (made-up weather). ' : { live: 'Live from Open-Meteo: 24 hours from the start time. ', cache: 'Saved copy on this device. ', sample: 'No weather data: a plain clear sky. ', near: 'Weather from a nearby point. ' }[tl.source]) + (tl.note || '');
     document.querySelectorAll('#atlas button').forEach(function (b) { b.classList.toggle('on', !!S.preset && b.dataset.id === S.preset.id); });
     R.feature = null;
     if (S.pendingCam && !S.preset) { var c = S.pendingCam; S.pendingCam = null; R.cam.yaw = c.yaw; R.cam.pitch = c.pitch; R.cam.fov = c.fov; R.cam.alt = c.alt; R.cam.x = c.x || 0; R.cam.z = c.z || 0; setAltSlider(R.cam.alt); }
@@ -136,12 +141,15 @@
     if (tl.series && tl.series.wind && tl.series.wind[h]) R.setWind(lerpWind(tl.series.wind[h], tl.series.wind[Math.min(h + 1, last)], f), S.place);
     else if (R.windOn) R.setWind(null, null);
   }
-  // The wide region (2000 km) is fetched only when the camera is high enough to see that far.
+  // The Earth's wind and the wide region (2000 km) are fetched only when the camera is high enough to see them.
   function maybeWide() {
     var tl = S.data && S.data.tl;
-    if (!tl || S.preset || tl.source === 'sample' || R.cam.alt < 15 || tl.wideAsked) return;
-    tl.wideAsked = true; var place = S.place;
-    W.gridSeries(place, tl.startMs, W.REGION_WIDE).then(function (cells) { if (S.place === place && S.data && S.data.tl === tl && cells) { tl.wide = cells; S.regKey = ''; S.dirty = true; } });
+    if (!tl || S.preset || tl.source !== 'live' || R.cam.alt < 8) return;
+    var place = S.place;
+    function mine(got) { return got && S.place === place && S.data && S.data.tl === tl; }
+    // the wind over the whole Earth: it moves the clouds from 10 km up, so it is only asked for near that height
+    if (!tl.windAsked) { tl.windAsked = true; W.windSeries(tl.startMs).then(function (w) { if (mine(w)) { tl.series = tl.series || {}; tl.series.wind = w; S.regKey = ''; S.dirty = true; } }); }
+    if (R.cam.alt >= 15 && !tl.wideAsked) { tl.wideAsked = true; W.gridSeries(place, tl.startMs, W.REGION_WIDE).then(function (cells) { if (mine(cells)) { tl.wide = cells; S.regKey = ''; S.dirty = true; } }); }
   }
 
   // The night sky: the bright stars for the hour on screen (redrawn at each hour, as the sky turns).
@@ -176,20 +184,75 @@
     });
   }
 
+  // ---------- loading the sky ----------
+  // The page asks nothing of the weather service as it opens, or after a drag across the land: it draws what is on the device
+  // (GC.Weather.quick) and fetches once it has been left alone for QUIET_MS. A sky chosen by hand (a place, a time, Generate) is fetched at once.
+  var QUIET_MS = 4000;
+  function dropFetches() { S.seq++; S.wantFetch = false; S.ready = null; S.loadingKey = ''; }
+  function ground(savedOnly) { S.groundJob = loadGround(savedOnly).then(function () { if (!savedOnly) loadMapColours(S.place); }); }
+  // A new sky, from the start of its 24 hours, on the ground the device already has.
+  function freshSky(tl) { showData(tl); restart(true); R.place = S.place; S.onGround = false; }
+
+  // Put a fetched sky on the page. If one of the same place and time is there, the view, the slider and the hand settings stay.
+  function arrive(tl) {
+    var now = S.data && S.data.tl;
+    if (tl === now) { rebuild(); return; }                  // the sea and the cloud grids have been added to the sky on the page
+    if (tl.source !== 'live' && tl.note) GC.logError('Weather: ' + tl.note);
+    if (now && S.shownFor === S.seq) {
+      // a failed fetch never replaces a sky with weather in it by an empty one
+      if (tl.source === 'live' || (now.source === 'sample' && tl.source !== 'sample')) { showData(tl); ground(false); }
+      else { setSourcePill(S.data.source, tl.why); $('loadNote').textContent = tl.why + '. ' + S.data.note; }
+    } else { freshSky(tl); S.shownFor = S.seq; ground(false); }
+  }
+
   function loadSky() {
-    if (S.loading) return;
-    S.loading = true; S.preset = null; S.ov = {}; orbitOff(); R.cam.x = 0; R.cam.z = 0;
+    var place = S.place, when = S.when, key = JSON.stringify([place.lat, place.lon, when]);
+    if (S.loadingKey === key) return S.loadingJob;                        // already on its way
+    dropFetches(); var seq = S.seq;
+    S.preset = null; S.ov = {}; orbitOff(); R.cam.x = 0; R.cam.z = 0;
+    GC.store.set('gc.last', { place: place, when: when });
+    var saved = W.quick(place, when);
+    if (saved.source !== 'sample') { freshSky(saved); S.shownFor = seq; ground(true); }      // something to look at while it loads
     setPill('loading', '⏳ Loading');
-    GC.store.set('gc.last', { place: S.place, when: S.when });
-    return W.timeline(S.place, S.when).then(function (tl) {
-      S.loading = false;
-      if (tl.source !== 'live' && tl.note) GC.logError('Weather: ' + tl.note);
-      showData(tl); restart(true);
-      R.place = S.place; S.onGround = false;
-      S.groundJob = loadGround().then(function () { loadMapColours(S.place); });
-    }, function (e) { S.loading = false; GC.logError('Weather: ' + e.message); setPlaying(false); setPill('sample', '⚠️ Check'); });
+    function got(tl) { if (seq === S.seq) arrive(tl); }
+    S.loadingKey = key;
+    S.loadingJob = W.timeline(place, when, got).then(function (tl) { got(tl); if (seq === S.seq) S.loadingKey = ''; }, function (e) {
+      if (seq !== S.seq) return;
+      S.loadingKey = ''; GC.logError('Weather: ' + e.message); setPlaying(false); setPill('sample', '⚠️ Check');
+    });
+    return S.loadingJob;
   }
   GC.loadSky = loadSky;
+
+  // The first picture: what the device has, no request. The fetch waits for a quiet moment (tick).
+  function showSaved() {
+    dropFetches(); S.preset = null; S.ov = {};
+    freshSky(W.quick(S.place, S.when)); S.shownFor = S.seq; ground(true);
+    S.wantFetch = true;
+    $('loadNote').textContent = S.data.note + ' Live data is fetched when the page is left alone for a few seconds.';
+  }
+  // Called from tick once the page is quiet: fetch, and hold what arrives until it is quiet again.
+  function fetchWhenQuiet() {
+    var seq = ++S.seq; S.shownFor = seq; S.wantFetch = false; S.wantNow = false;
+    function hold(tl) { if (seq === S.seq) S.ready = tl; }
+    setPill('loading', '⏳ Fetching');
+    W.timeline(S.place, S.when, hold).then(function (tl) { hold(tl); loadNow(false); }, function (e) { GC.logError('Weather: ' + e.message); });
+  }
+
+  // After a drag across the land the weather on the page is from close by: keep it, and fetch for the new point when the page is left alone.
+  function movePlace(p) {
+    var tl = S.data && S.data.tl; if (!tl) { setPlace(p); return; }
+    dropFetches(); S.shownFor = S.seq;
+    S.place = { name: p.name, region: '', lat: p.lat, lon: p.lon, city: false }; R.place = S.place; GC.Map.setPlace(S.place);
+    if (!S.preset) {
+      var kept = {}; Object.keys(tl).forEach(function (k) { kept[k] = tl[k]; }); kept.why = '';
+      if (kept.source === 'live') { kept.source = 'near'; kept.note = 'The weather of the point you came from. This point\'s own is fetched when the page is left alone.'; }
+      kept.series = null; kept.wide = null; kept.wideAsked = false; kept.windAsked = false; kept.climoReg = null; kept.climoWide = null;       // the grids were centred on the old point
+      GC.store.set('gc.last', { place: S.place, when: S.when });
+      showData(kept); S.wantFetch = true;
+    }
+    ground(true);
+  }
 
   function setPlace(p) {
     var place = { name: p.name || 'Chosen point', region: p.region || '', lat: GC.clamp(+p.lat, -89.9, 89.9), lon: ((+p.lon + 540) % 360) - 180, city: !!p.city };
@@ -200,6 +263,7 @@
 
   // Start the 24 hours at the atlas sample's sun time, with the same made-up weather each hour.
   function usePreset(p) {
+    dropFetches();
     var ap = p.place || GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);          // p.place: a scene that needs its own ground (fog: a valley, a coast), a well-known city
     if (moved) { S.place = { name: ap.name, region: ap.region, lat: ap.lat, lon: ap.lon, city: !!ap.city }; R.place = S.place; S.data = null; GC.Map.setPlace(S.place); }
     var off = S.data ? S.data.offsetSec : W.guessOffset(S.place.lon);
@@ -238,17 +302,19 @@
     $('faceWater').hidden = !w; $('faceHigh').hidden = !h || !sp || sp.kind === 'Open water';
     if (w) $('faceWater').textContent = 'Face the water (' + (w.dist < 1 ? 'here' : Math.round(w.dist) + ' km ' + GC.compass(w.deg)) + ')';
   }
-  function loadGround() {
+  function loadGround(savedOnly) {
     var place = S.place, key = place.lat.toFixed(2) + ',' + place.lon.toFixed(2);
-    if (GC.Terrain.key === key && GC.Terrain.source === 'data') { S.spot = GC.Terrain.classify(); showSpot(); return GC.Terrain.fineTex ? Promise.resolve() : GC.Terrain.loadFine(place).then(function (f) { if (f && S.place === place) { R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true; } }); }
+    if (GC.Terrain.key === key && GC.Terrain.source === 'data') { S.spot = GC.Terrain.classify(); showSpot(); return GC.Terrain.fineTex ? Promise.resolve() : GC.Terrain.loadFine(place, savedOnly).then(function (f) { if (f && S.place === place) { R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true; } }); }
     var stand = S.onGround;                              // a camera standing on the ground follows the ground when it changes
-    GC.Terrain.clearFine(); R.setTerrainFine(null);
-    GC.Terrain.flat(place); R.setTerrain(GC.Terrain); S.spot = null; showSpot(); if (stand) R.cam.alt = 0;
-    return GC.Terrain.load(place).then(function (T) {
+    if (GC.Terrain.key !== key) {                          // another place: flat land until its own arrives
+      GC.Terrain.clearFine(); R.setTerrainFine(null);
+      GC.Terrain.flat(place); R.setTerrain(GC.Terrain); S.spot = null; showSpot(); if (stand) R.cam.alt = 0;
+    }
+    return GC.Terrain.load(place, savedOnly).then(function (T) {
       if (S.place !== place) return;
       if (S.onGround) R.cam.alt = 0;
       R.setTerrain(T); S.spot = T.classify(); showSpot(); S.dirty = true; refogIfGround();
-      return GC.Terrain.loadFine(place);
+      return GC.Terrain.loadFine(place, savedOnly);
     }).then(function (f) {
       if (!f || S.place !== place) return;
       R.setTerrainFine(f); S.spot = f.classify(); showSpot(); S.dirty = true; refogIfGround();
@@ -375,7 +441,7 @@
     var dx = R.cam.x, dz = R.cam.z; if (Math.hypot(dx, dz) < 0.3) return;
     var lat = GC.clamp(S.place.lat - dz / 111.2, -89.9, 89.9), lon = ((S.place.lon + dx / (111.2 * Math.max(Math.cos(GC.rad(lat)), 0.05)) + 540) % 360) - 180;
     R.cam.x = 0; R.cam.z = 0;
-    setPlace({ name: 'Point ' + lat.toFixed(2) + ', ' + lon.toFixed(2), lat: lat, lon: lon });
+    movePlace({ name: 'Point ' + lat.toFixed(2) + ', ' + lon.toFixed(2), lat: lat, lon: lon });
   }
   function scheduleCommit(ms) { clearTimeout(S.moveTimer); S.moveTimer = setTimeout(commitMove, ms); }
 
@@ -477,13 +543,13 @@
   }
 
   // ---------- skies right now: cities grouped by their current weather ----------
-  function loadNow(force) {
-    $('nowNote').textContent = 'Looking at ' + GC.CITIES.length + ' cities…';
-    return W.conditions(force).then(function (res) {
+  function loadNow(force, savedOnly) {
+    if (!savedOnly) $('nowNote').textContent = 'Looking at ' + GC.CITIES.length + ' cities…';
+    return W.conditions(force, savedOnly).then(function (res) {
       var box = $('nowSkies'); box.textContent = '';
       S.now = res;
       res.groups.forEach(function (g) {
-        if (res.source === 'none' && g.id !== 'golden') return;
+        if ((res.source === 'none' || res.source === 'waiting') && g.id !== 'golden') return;
         var d = document.createElement('div'); d.className = 'grp'; d.dataset.group = g.id;
         var h = document.createElement('div'); h.className = 'grpName'; h.textContent = g.icon + ' ' + g.name; d.appendChild(h);
         if (!g.cities.length) { var n = document.createElement('div'); n.className = 'none'; n.textContent = 'None of the ' + res.count + ' cities right now.'; d.appendChild(n); }
@@ -498,13 +564,15 @@
         }
         box.appendChild(d);
       });
-      if (res.source === 'none') {
+      if (res.source === 'none' || res.source === 'waiting') {
         var d2 = document.createElement('div'); d2.className = 'grp'; var h2 = document.createElement('div'); h2.className = 'grpName'; h2.textContent = '📍 Cities'; d2.appendChild(h2);
         var row2 = document.createElement('div'); row2.className = 'chips';
         GC.PLACES.forEach(function (p) { var b = document.createElement('button'); b.className = 'chip'; b.type = 'button'; b.textContent = p.name; b.addEventListener('click', function () { p.city = true; setPlace(p); }); row2.appendChild(b); });
         d2.appendChild(row2); box.appendChild(d2);
       }
       $('nowNote').textContent = res.source === 'live' ? 'The strongest of each kind among ' + res.count + ' cities, as of ' + new Date(res.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '. Tap one to generate its sky now.'
+        : res.source === 'saved' ? 'Saved list from ' + new Date(res.at).toLocaleString() + '. It is brought up to date when the page is left alone, or press Refresh.'
+        : res.source === 'waiting' ? 'Cities are sorted by weather once the page is left alone, or press Refresh.'
         : res.source === 'cache' ? 'The weather service is not reachable. This list is from ' + new Date(res.at).toLocaleString() + '.'
         : 'The weather service is not reachable, so cities cannot be sorted by weather. The sun group needs no connection.';
     });
@@ -514,7 +582,7 @@
   // ---------- place and time panel ----------
   function initPlace() {
     $('nowRefresh').addEventListener('click', function () { loadNow(true); });
-    loadNow(false);
+    loadNow(false, true);
     $('searchForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var q = $('searchText').value.trim(), ul = $('searchResults'); if (!q) return;
@@ -687,7 +755,8 @@
   GC.placeFeature = function (k) { var ok = placeFeature(k); rebuild(); syncMaker(); return ok; };
 
   // ---------- saving pictures ----------
-  ['pointerdown', 'wheel', 'keydown'].forEach(function (t) { document.addEventListener(t, function () { S.lastAct = performance.now(); }, { passive: true }); });
+  ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'touchmove'].forEach(function (t) { document.addEventListener(t, function () { S.lastAct = performance.now(); }, { passive: true }); });
+  document.addEventListener('pointermove', function (e) { if (e.buttons) S.lastAct = performance.now(); }, { passive: true });     // a long drag is not a quiet page
   function initExport() {
     function run(btn, job) {
       if (R.busy || !S.model) return;
@@ -789,7 +858,7 @@
       W.check().then(function (list) {
         ul.textContent = '';
         list.forEach(function (c) { var li = document.createElement('li'); li.textContent = (c.ok ? '✅ ' : '❌ ') + c.name + ': ' + c.msg; ul.appendChild(li); });
-        if (list.some(function (c) { return !c.ok; })) { var li = document.createElement('li'); li.textContent = 'Without the link the page shows the saved copy, or a sample sky.'; ul.appendChild(li); }
+        if (list.some(function (c) { return !c.ok; })) { var li = document.createElement('li'); li.textContent = 'Without the link the page shows the saved copy, the city list\'s cloud cover, or a plain clear sky.'; ul.appendChild(li); }
       });
     });
     $('info').textContent = 'Generate Clouds ' + GC.VERSION + ' · Weather and air quality: Open-Meteo.com (CC BY 4.0), no key. Only a latitude, a longitude and a date are sent. · Earth picture: NASA Visible Earth (Blue Marble), via Wikimedia Commons, CC BY-SA 3.0 · Cloud picture from space: NASA GIBS (public domain), one a day · Map colours: © OpenStreetMap contributors (ODbL), a few tiles per place · Stars and figures: d3-celestial data (BSD) · Ground heights: Open-Meteo elevation (Copernicus DEM) · Sea: Open-Meteo marine · 3-D: three.js r128 (MIT).';
@@ -823,6 +892,13 @@
     requestAnimationFrame(tick);
     var dt = Math.min((now - last) / 1000, 0.25); if (!last) dt = 0; last = now;
     if (!S.model || R.busy) return;
+    // the weather is only asked for, and only swapped in, while the page is left alone
+    // quiet is counted from the last touch or from the first sharp picture, whichever is later: the page's own first drawing is not quiet time
+    if (!S.settledAt && (S.sharp || S.playing || now > 20000)) S.settledAt = now;
+    var quiet = S.settledAt && now - Math.max(S.lastAct, S.settledAt) > QUIET_MS && !document.hidden;
+    if (quiet && S.wantFetch && !S.preset) fetchWhenQuiet();
+    else if (quiet && S.wantNow && !S.loadingKey) { S.wantNow = false; loadNow(false); }
+    if (S.ready && now - S.lastAct > 1500) { var got = S.ready; S.ready = null; arrive(got); }
     if (S.playing) {
       var r = rate();                                   // the sky moves at the chosen rate: 1 is real time
       S.simT += dt * r; S.clock += dt * Math.min(r, 2);  // waves, rain and funnels move at the rate, up to twice real speed
@@ -889,7 +965,7 @@
   }
   GC.debug = function () {
     var tl = S.data && S.data.tl;
-    return { version: GC.VERSION, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
+    return { version: GC.VERSION, pending: S.wantFetch, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
       source: tl && (S.preset ? 'atlas' : tl.source), hours: tl && tl.hours.length, hour: S.model && S.model.hourIndex(S.simT), place: S.place, local: S.data && S.data.localStr,
       types: S.model && S.model.types, summary: S.model && S.model.hourAt(S.simT).summary,
       cam: { yaw: R.cam.yaw, pitch: R.cam.pitch, fov: R.cam.fov, alt: R.cam.alt }, orbit: { on: O.on, turning: O.turning, turned: O.turned, D: O.D, phi: O.phi, th: O.th, fx: O.fx, fz: O.fz, hF: O.hF, yawOff: O.yawOff, pitchOff: O.pitchOff },
@@ -911,8 +987,8 @@
     var m = /[#&]atlas=([a-z-]+)/.exec(location.hash);
     GC.Map.setPlace(S.place, 3);
     requestAnimationFrame(tick);
-    var first = loadSky();
-    if (m && first) first.then(function () { GC.usePreset(m[1]); });
+    showSaved();
+    if (m) GC.usePreset(m[1]);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

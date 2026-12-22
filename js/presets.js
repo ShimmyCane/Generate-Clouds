@@ -1,5 +1,4 @@
 /* Generate Clouds — the cloud atlas: bundled sample skies, one per cloud type.
-   They are also the last fallback when no weather data can be loaded.
    Content only: add a sky here and it appears in the atlas panel. */
 (function () {
   'use strict';
@@ -82,7 +81,7 @@
       text: 'Polluted air scatters more light, so the horizon glows orange and the blue above turns grey.',
       wx: wx({ low: 0.15, mid: 0.3, high: 0.5, code: 2, pm25: 85, pm10: 130, aod: 0.9, vis: 7 }) }
   ];
-  GC.SAMPLE_WX = GC.PRESETS[0].wx;
+  GC.SAMPLE_WX = wx({ low: 0, mid: 0, high: 0, code: 0, cover: 0 });      // no weather at all: a plain clear sky, never invented cloud
 
   // Well-known cities across the climates. "Skies right now" asks for the current weather of all of them in one call
   // and sorts them into groups, so the list always offers a storm, a clear sky, an overcast and so on when there is one.

@@ -104,3 +104,9 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Did not work as first written:** fractus on top of cloud streets (a 3× stretch) smeared the heaps into long streaks, and a warp of 0.55 of a cell folded close clouds into swirls. Streets are off for torn heaps and the warp is 0.3. Render several layouts (`ov.shuffle`), including clouds near overhead.
 - **Process:** a `//` comment put in the middle of a one-line `if` block commented out its closing brace; run a syntax check after scripted edits.
 - **Not done:** refit of `Atmo.ms`, a device frame-time check, a real windy-day forecast.
+
+## Show first, fetch when quiet (0.9.16)
+- **Fault:** nothing appeared until the forecast, the sea and two grids had all answered. With a mock service at 4 s a reply that was 20 s.
+- **Fault:** "now" was read on the UTC clock, so Los Angeles at 1 pm drew 9 pm: night. Check the hour shown against the place's own clock.
+- **Fault:** a failed fetch drew a made-up cumulus sky for a place the city list said was clear. A fallback must not invent the thing the page is about.
+- **Testing:** in software rendering one frame can take seconds, so "wait 2.5 s then read" reads much later. Log times inside the page (wrap `fetch`, watch the pill) to check the order of events.
