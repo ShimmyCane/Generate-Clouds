@@ -76,6 +76,8 @@ Species and varieties on top of the genus, judged from photographs (`research/06
 - **Altocumulus:** floccus (cover under 45% and CAPE over 300: small ragged tufts), undulatus (wind change ≥ 10 m/s), perlucidus (cover 50–90%, held at 78% so gaps stay), opacus (90% or more).
 - **Cumulus (round 2):** humilis (CAPE under 250) or mediocris; "in streets" (low wind ≥ 6 m/s, wind change < 8 m/s, cover < 70%) stretches the pattern along the wind. Rows for undulatus tighten with shear (1.6 to 3).
 - **Mid layer change:** altostratus now needs humidity ≥ 75%, high cover ≥ 60% or steady rain; otherwise a mostly covered mid layer is altocumulus.
+- **Cumulus fractus (0.9.15):** gusts from 9 to 16 m/s with little lift (CAPE under 300, fading out by 700) tear the heaps: outlines pulled into shreds (`uRag`), finer erosion, no streets. Atlas: Windy evening, torn cumulus.
+- **Red ozone (0.9.15):** the air model's red absorption is the value for the screen's red (2.7, was 0.65), so the sky stays blue after sunset (`research/twilight/05`).
 - **Drawing:** rows are the cloud pattern squeezed across the wind direction (`uRow`, stretch in `uL0w.z` / `uL1w.z`).
 - **Atlas:** Stratocumulus in rows, Altocumulus perlucidus, Altocumulus in rows, Altocumulus floccus, Cumulus in streets, Ripples from above at sunset, Lumpy deck from above. Full mid sheets and altostratus have a flat sharp base; stratocumulus with CAPE ≥ 150 grows heaps out of the sheet.
 
