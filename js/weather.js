@@ -1,5 +1,5 @@
 /* Generate Clouds — weather data.
-   Three tiers: live Open-Meteo → the copy saved on this device → a bundled sample sky.
+   Live Open-Meteo; before that, and when it fails, what the device has: a saved copy, the city list's cloud cover, else a plain clear sky.
    Open-Meteo needs no key. Only a latitude, a longitude and a date are sent. */
 (function () {
   'use strict';
@@ -59,16 +59,6 @@
     while (c.length > CACHE_MAX) c.pop();
     if (!GC.store.set(CACHE_KEY, c)) GC.store.set(CACHE_KEY, [rec]);
   }
-  function findCached(place, local) {
-    var key = placeKey(place), c = readCache();
-    for (var i = 0; i < c.length; i++) {
-      if (c[i].place !== key) continue;
-      var want = local || W.msToLocal(Date.now() + c[i].offset * 1000);
-      if (c[i].times.indexOf(want.slice(0, 13) + ':00') >= 0) return { rec: c[i], local: want };
-    }
-    return null;
-  }
-
   function buildUrl(host, place, vars, local) {
     var u = host + '?latitude=' + place.lat.toFixed(4) + '&longitude=' + place.lon.toFixed(4) +
       '&hourly=' + vars.join(',') + '&timezone=auto';
@@ -238,38 +228,92 @@
     }).catch(function (e) { GC.logError('Wind grid: ' + ((e && e.name === 'AbortError') ? 'no answer in time' : (e && e.message) || 'no connection') + '. Clouds keep one wind for the view.'); return null; });
   };
 
-  // A sample sky for 24 hours, used when the service cannot be reached.
-  function sampleTimeline(place, startLocal, why) {
+  // A plain clear sky for 24 hours, used when there is no weather at all: no cloud is made up for a real place.
+  function sampleTimeline(place, startLocal, note) {
     var off = W.guessOffset(place.lon), base = W.localToMs(startLocal) - off * 1000, hours = [];
     for (var k = 0; k < HOURS; k++) hours.push({ localStr: W.msToLocal(base + off * 1000 + k * 3600000), utcMs: base + k * 3600000, wx: JSON.parse(JSON.stringify(GC.SAMPLE_WX)) });
-    W.status = { source: 'sample', note: why + '. Showing a sample sky, not this place.' };
+    W.status = { source: 'sample', note: note + '.' };
     return { source: 'sample', note: W.status.note, archive: false, offsetSec: off, startLocal: startLocal, startMs: base, hours: hours, series: null };
   }
   // Attach the sea and the cloud grids to a timeline (each one optional).
   function attachSeries(tl, place) {
-    return Promise.all([W.marineSeries(place, tl.startMs), W.gridSeries(place, tl.startMs, W.REGION), W.windSeries(tl.startMs)]).then(function (r) {
+    return Promise.all([W.marineSeries(place, tl.startMs), W.gridSeries(place, tl.startMs, W.REGION)]).then(function (r) {
       tl.hours.forEach(function (h, k) { h.wx.marine = r[0][k]; });
-      tl.series = { region: r[1], wind: r[2] };
+      tl.series = tl.series || {}; tl.series.region = r[1];
       return tl;
     });
   }
   // place {lat, lon}; when {now:true} or {local:'YYYY-MM-DDTHH:MM'}. Resolves to a 24-hour timeline.
-  W.timeline = function (place, when) {
-    var local = when && when.local ? when.local.slice(0, 16) : null, off = local ? W.guessOffset(place.lon) : 0;
-    var startLocal = startLocalOf(when, off);
-    return fetchRecord(place, local ? startLocal : null).then(function (rec) {
-      var tl = hoursFrom(rec, startLocal, 'live', '');
+  // first(tl), if given, is called as soon as the forecast itself is in: the sea and the cloud grids are added to the same timeline later.
+  // "Now" is the hour on the place's own clock (the reply says its offset from UTC).
+  W.timeline = function (place, when, first) {
+    var local = when && when.local ? when.local.slice(0, 16) : null;
+    return fetchRecord(place, local ? startLocalOf(when, 0) : null).then(function (rec) {
+      var tl = hoursFrom(rec, startLocalOf(when, rec.offset), 'live', '');
       if (!tl) throw new Error('The weather reply does not hold the next 24 hours');
+      if (first) first(tl);
       return attachSeries(tl, place);
     }).catch(function (err) {
       var why = (err && err.name === 'AbortError') ? 'The weather service did not answer in time' : (err && err.message) || 'No connection';
-      var hit = findCached(place, local);
-      if (hit) {
-        var tl2 = hoursFrom(hit.rec, startLocal, 'cache', why + '. Showing the copy saved on this device.');
-        if (tl2) return attachSeries(tl2, place).then(function (t) { W.status = { source: 'cache', note: t.note }; return t; }, function () { return tl2; });
-      }
-      return sampleTimeline(place, startLocal, why);
+      var tl2 = W.quick(place, when);
+      tl2.why = why; tl2.note = why + '. ' + tl2.note;
+      W.status = { source: tl2.source, note: tl2.note };
+      return tl2;
     });
+  };
+
+  // ---------- what the device already has: a first picture with no request ----------
+  var NEAR_KM = 300;
+  function kmFrom(key, place) {
+    var a = key.split(','), dLon = ((+a[1] - place.lon + 540) % 360) - 180;
+    return Math.hypot((+a[0] - place.lat) * 111.2, dLon * 111.2 * Math.cos(GC.rad(place.lat)));
+  }
+  // An older saved day under today's sun: the same clock hours, moved on by whole days.
+  function moved(rec, note) {
+    var now = startLocalOf(null, rec.offset);
+    for (var i = rec.times.length - HOURS; i >= 0; i--) {
+      if (rec.times[i].slice(11, 13) !== now.slice(11, 13)) continue;
+      var tl = hoursFrom(rec, rec.times[i], 'cache', note); if (!tl) continue;
+      var d = W.localToMs(now) - W.localToMs(rec.times[i]);
+      tl.startMs += d; tl.startLocal = now;
+      tl.hours.forEach(function (h) { h.utcMs += d; h.localStr = W.msToLocal(W.localToMs(h.localStr) + d); });
+      return tl;
+    }
+    return null;
+  }
+  // The city list's reading ("Skies right now"), when it is under 3 hours old and the place is by one of those cities: its cloud cover, for "now".
+  var CITY_KM = 50, LIST_MS = 3 * 3600000;
+  function fromCities(place) {
+    var saved = GC.store.get(NOW_KEY, null), best = null, bestKm = CITY_KM;
+    if (!saved || !saved.rows || saved.rows.length !== GC.CITIES.length || Date.now() - saved.at > LIST_MS) return null;
+    GC.CITIES.forEach(function (city, i) { var km = kmFrom(city.lat + ',' + city.lon, place); if (saved.rows[i] && km <= bestKm) { bestKm = km; best = saved.rows[i]; } });
+    if (!best) return null;
+    function share(k) { return (best[k] || 0) / 100; }
+    var wx = GC.wx({ code: best.weather_code || 0, precip: best.precipitation || 0, cover: share('cloud_cover'), low: share('cloud_cover_low'), mid: share('cloud_cover_mid'), high: share('cloud_cover_high') });
+    var tl = W.sampleTimeline(wx, Math.floor(Date.now() / 3600000) * 3600000, W.guessOffset(place.lon));
+    tl.source = 'near';
+    tl.note = 'Cloud cover from the city list read at ' + new Date(saved.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '; wind and temperature are typical values, not this place\'s forecast.';
+    return tl;
+  }
+  // In order: a saved day for this spot; the city list; a saved day from within NEAR_KM; for "now", an older saved day; else a plain clear sky.
+  W.quick = function (place, when) {
+    var local = when && when.local ? when.local.slice(0, 16) : null, i, tl;
+    var near = readCache().map(function (r) { return { rec: r, km: kmFrom(r.place, place) }; })
+      .filter(function (x) { return x.km <= NEAR_KM; })
+      .sort(function (a, b) { return (a.km - b.km) || (b.rec.fetchedAt - a.rec.fetchedAt); });
+    function note(x) {
+      return 'Weather saved on this device' + (x.km >= 5 ? ' for a point ' + Math.round(x.km) + ' km away' : '') + ', fetched ' +
+        new Date(x.rec.fetchedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.';
+    }
+    function saved(x) { return hoursFrom(x.rec, startLocalOf(when, x.rec.offset), 'cache', note(x)); }
+    for (i = 0; i < near.length && near[i].km < 25; i++) { tl = saved(near[i]); if (tl) return tl; }
+    if (!local) { tl = fromCities(place); if (tl) return tl; }
+    for (i = 0; i < near.length; i++) { tl = saved(near[i]); if (tl) return tl; }
+    if (!local) for (i = 0; i < near.length; i++) {
+      tl = moved(near[i].rec, note(near[i]) + ' It is older than today, shown under today\'s sun.');
+      if (tl) return tl;
+    }
+    return sampleTimeline(place, startLocalOf(when, W.guessOffset(place.lon)), 'No weather for this place is saved on this device, so a plain clear sky is drawn; it is not this place\'s weather');
   };
 
   // Turn an atlas sample into a 24-hour timeline (the same weather, the sun moving).
@@ -334,8 +378,12 @@
     return out;
   }
   // Returns { groups, source: 'live' | 'cache' | 'none', count }. Without data only the sun group is filled (it needs no network).
-  W.conditions = function (force) {
+  W.conditions = function (force, savedOnly) {
     var cities = GC.CITIES, saved = GC.store.get(NOW_KEY, null);
+    if (savedOnly) {                                       // as the page opens: no request, whatever the saved list's age
+      var have = saved && saved.rows && saved.rows.length === cities.length;
+      return Promise.resolve({ groups: group(cities, have ? saved.rows : null, Date.now()), source: have ? 'saved' : 'waiting', count: cities.length, at: have ? saved.at : 0 });
+    }
     if (!force && saved && saved.rows && saved.rows.length === cities.length && Date.now() - saved.at < 30 * 60000)
       return Promise.resolve({ groups: group(cities, saved.rows, Date.now()), source: 'live', count: cities.length, at: saved.at });
     var url = HOSTS.forecast + '?latitude=' + cities.map(function (c) { return c.lat; }).join(',') + '&longitude=' + cities.map(function (c) { return c.lon; }).join(',') +

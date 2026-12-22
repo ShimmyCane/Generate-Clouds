@@ -24,8 +24,8 @@
     sagAmp: 0.25,         // Sagittarius-Scutum boost, a Gaussian in l
     sagCentre: 15,
     sagSigma: 18,
-    coreAmp: 0.35,        // bright inner band: Gaussian in b with the sigma below (the 0.3 to 0.5 degree scale asked for)
-    coreSigma: 0.45,
+    coreAmp: 0.35,        // bright inner band: Gaussian in b with the sigma below
+    coreSigma: 2.0,       // 0.45 drew a one-degree bright line that looked like a searchlight; the real band has no such line
     discAmp: 0.65,        // broad disc: Gaussian in b, sets the naked-eye width of about plus or minus 8 degrees
     discSigma: 4.0,
     laneSigmaB: 1.5,      // dust lanes: thin in b

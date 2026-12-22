@@ -153,13 +153,19 @@ The planet has always been a sphere of 6371 km in the model. From the ground the
 
 ## Skies right now (0.2.0)
 
-One call asks Open-Meteo for the current weather of 72 well-known cities (`GC.CITIES` in `js/presets.js`). They are sorted into Thunderstorm, Rain, Snow, Fog, Overcast, Broken cloud, High wisps, Clear, and "Sunrise or sunset now" (from the sun's height, no network). Each group shows its three strongest; an empty group says so. Saved for 30 minutes; Refresh asks again. Without a connection, the last list is shown with its time, or the eight plain cities.
+One call asks Open-Meteo for the current weather of 72 well-known cities (`GC.CITIES` in `js/presets.js`). They are sorted into Thunderstorm, Rain, Snow, Fog, Overcast, Broken cloud, High wisps, Clear, and "Sunrise or sunset now" (from the sun's height, no network). Each group shows its three strongest; an empty group says so. As the page opens, only the saved list is shown; a new one is asked for once the page is left alone. Saved for 30 minutes; Refresh asks again. Without a connection, the last list is shown with its time, or the eight plain cities.
 
 ## Data and fallback
 
+**Show first, fetch when quiet (0.9.16).** The page asks nothing of the weather service as it opens. It draws what is on the device, then fetches after 4 s with no touch, counted from the first sharp picture, and swaps the new sky in without moving the view. A drag or a walk across the land keeps the weather and fetches for the new point the same way. A sky chosen by hand (place, time, Generate) is fetched at once, with any saved copy shown meanwhile. The sea and the cloud grid round the place arrive after the forecast; the wind over the Earth and the wide grid are asked for only when the camera is high.
+
+The order of what is shown:
+
 1. Live Open-Meteo (15 s limit; a daily-limit refusal is said in plain words). If the full list of values is refused, it asks again with the core list.
-2. The copy saved on this device (last 10 place-days).
-3. A bundled sample sky. The pill says which one is showing: 🛰️ Live data · 💾 Saved copy · 📦 Sample sky · 🗂️ Atlas sample.
+2. Before that, and when it fails: the copy saved for this spot (last 10 place-days); else the cloud cover from the city list, if under 3 hours old and within 50 km; else a saved copy from within 300 km; else, for "now", an older saved day moved to today.
+3. Else a plain clear sky. No cloud is invented for a real place. The pill says which one is showing: 🛰️ Live data · 💾 Saved copy · 📍 Nearby weather · ❔ No weather yet · ⚠️ No weather data · 🗂️ Atlas sample.
+
+"Now" is the hour on the place's own clock.
 
 Dates more than 85 days back use the archive service (no upper winds, CAPE or air quality). Forecasts reach about 15 days ahead.
 

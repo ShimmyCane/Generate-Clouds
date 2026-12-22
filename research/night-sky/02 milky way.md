@@ -34,7 +34,7 @@ The model is one product, computed in galactic coordinates:
 `surface = clip( L(l) * D(b) * prod_i (1 - depth_i * G_i(l) * G_b(b)) * NORM )`
 
 - `L(l)` (longitude): `0.45 + 0.55 * (1 + cos(l - 10 deg)) / 2`, plus a Sagittarius-Scutum boost `0.25 * exp(-(l - 15 deg)^2 / (2 * 18 deg^2))`. Always above zero, brightest toward the centre.
-- `D(b)` (latitude): a bright inner core `0.35 * exp(-b^2 / (2 * 0.45 deg^2))` and a broad disc `0.65 * exp(-b^2 / (2 * 4.0 deg^2))`. The core is the 0.3 to 0.5 degree term; the broad disc sets the naked-eye width of about plus or minus 8 degrees. Both are 1 at b = 0 together.
+- `D(b)` (latitude): a bright inner core `0.35 * exp(-b^2 / (2 * 2.0 deg^2))` and a broad disc `0.65 * exp(-b^2 / (2 * 4.0 deg^2))`. The core sigma was 0.45 degrees until 0.9.16; on screen that was a line about a degree wide which looked like a searchlight, so it was widened (the peak, and so NORM, is unchanged). The broad disc sets the naked-eye width of about plus or minus 8 degrees. Both are 1 at b = 0 together.
 - Dust lanes `G_i`: Gaussian in l, thin in b (sigma 1.5 degrees). Three lanes: centre 76 degrees, sigma 5, depth 0.50 (Cygnus Rift); centre 30 degrees, sigma 8, depth 0.35 (Aquila-Scutum rift); centre 318 degrees, sigma 12, depth 0.50 (southern dark clouds, a stand-in for the Coalsack and the Norma-Ara lanes, placed where the gap was asked for).
 - `NORM` = 0.81796, which is 1 over the raw peak (1.22257). The result is clipped to 0 to 1.
 
