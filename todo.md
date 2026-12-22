@@ -128,3 +128,10 @@
 - js/climo.js and tools/bake_climate.py are in; js/climo_data.js is an empty placeholder. The bake stalled: the archive resets larger requests from this sandbox (6 places a call, ~40 s a call). Run `python3 tools/bake_climate.py` from a normal network, or change the grid to 10 x 10 degrees with fewer days.
 - Check frame time against main when the table is baked (cost should be one decode, nothing per pixel).
 - Video: 1080p tested (10 frames in 223 s in software rendering); 4K untested.
+
+## 0.9.15 (windy dusk): to confirm
+- [ ] Look at the dusk samples on the iPad: skies after sunset are now blue where they were mauve, and the pink belt is paler. Keep, or go back (`BO` in `js/sun.js` and `js/shader.js`).
+- [ ] On a real windy evening, compare "Right now" with the sky: does the gust rule give fractus when the clouds look torn?
+- [ ] Frame time on iPad with fractus (two extra noise calls per march step in the low layer, only when gusty).
+- [ ] Refit the second-order fill table (`Atmo.ms`) with the new red ozone number.
+- [ ] The "Stratocumulus in rows" sample now has only a faint pink strip on the horizon.

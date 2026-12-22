@@ -118,11 +118,17 @@
     var churnDev = [clamp(0.05 + 0.035 * wChurnL, 0.05, 0.45), clamp(0.05 + 0.035 * wChurnM, 0.05, 0.3)];
 
     function unit(v) { var m = Math.sqrt(v[0] * v[0] + v[1] * v[1]); return m < 1e-9 ? [1, 0] : [v[0] / m, v[1] / m]; }
-    var rowLow = [1, 0], rowMid = [1, 0], lowRows = 1, midRows = 1, lowForm = '', lowFormWhy = '', midForm = '', midFormWhy = '', midCap = 1;
+    var rag = 0, rowLow = [1, 0], rowMid = [1, 0], lowRows = 1, midRows = 1, lowForm = '', lowFormWhy = '', midForm = '', midFormWhy = '', midCap = 1;
     if (lowKey === 'cumulus') {
       var sp850 = Math.sqrt(vLow[0] * vLow[0] + vLow[1] * vLow[1]) * 1000;
       lowForm = cape >= 250 ? 'mediocris' : 'humilis'; lowFormWhy = cape >= 250 ? 'the air is unstable enough (CAPE ' + Math.round(cape) + ' J/kg) for heaps taller than they are wide' : 'the air is only mildly unstable, so the heaps stay flatter than they are tall';
-      if (sp850 >= 6 && shear < 8 && covLow < 0.7 && cape < 900) { lowForm += ' in streets'; lowRows = -3; rowLow = unit(vLow); lowFormWhy += '. A steady wind of ' + Math.round(sp850) + ' m/s with little change in direction or speed aloft lines the heaps up along the wind (cloud streets)'; }
+      // Fractus: a gusty wind tears weak heaps into ragged shreds. The reported gust is the stand-in (no free feed gives the turbulence at cloud height);
+      // strong lift rebuilds a heap faster than the wind tears it. A rule judged from one photograph and the cloud atlas, not measured.
+      var gustNow = wx.gust != null ? wx.gust : wx.wind.s * 1.5;
+      rag = sstep(9, 16, gustNow) * (1 - sstep(300, 700, cape));
+      if (rag >= 0.5) { lowForm = 'fractus'; lowFormWhy = 'gusts of ' + Math.round(gustNow) + ' m/s tear the weak heaps into ragged shreds with no firm outline'; }
+      // Torn heaps are not drawn out into streets: the 3× stretch smears them into streaks.
+      if (sp850 >= 6 && shear < 8 && covLow < 0.7 && cape < 900 && rag < 0.5) { lowForm += ' in streets'; lowRows = -3; rowLow = unit(vLow); lowFormWhy += '. A steady wind of ' + Math.round(sp850) + ' m/s with little change in direction or speed aloft lines the heaps up along the wind (cloud streets)'; }
     }
     if (lowKey === 'stratocumulus') {
       if (shear >= 10 && spread < 6) { lowForm = 'stratiformis undulatus'; lowRows = clamp(1 + shear / 10, 1.6, 3); rowLow = unit(vLow); lowFormWhy = 'the wind changes ' + Math.round(shear) + ' m/s between 1.5 and 5.5 km while the air is moist, which lines the lumps into rows across the wind'; }
@@ -304,7 +310,7 @@
       return {
         sunEl: p.el, sunAz: p.az, sunDir: s, sunDirR: GC.Atmo.sunR(s), sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
-        L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl * (1 - 0.3 * dep), 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail],
+        L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl * (1 - 0.3 * dep), 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail * (1 + 0.3 * rag)], rag: rag,
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,

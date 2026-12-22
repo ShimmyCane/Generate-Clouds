@@ -51,6 +51,7 @@ uniform vec4 uReg;               // weight of the regional data, half-width km, 
 uniform vec2 uVar;               // low layer: share of tall cells, short / tall height
 uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
+uniform float uRag;              // low layer: how torn the heaps are by the wind, 0..1 (cumulus fractus, js/skymodel.js)
 uniform vec4 uGust;             // wind gustiness (sd / mean), direction swing (radians), rain fall speed (m/s), unused
 //@PH_DECL
 uniform float uBeta;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
@@ -218,6 +219,8 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float strat = clamp((fm - 0.5) * 2.0, 0.0, 1.0), heap = clamp((0.5 - fm) * 2.0, 0.0, 1.0);
   float topEnd = 1.0 - 0.35 * strat;
   float prof = smoothstep(0.0, B.y, hn) * smoothstep(topEnd, topEnd - 0.18, hn);
+  if (gLay < 0.5 && uRag > 0.0)                      // fractus: small eddies pull the outline of each heap into shreds
+    q.xz += (vec2(noise(q * 2.7 + 11.0), noise(q * 2.7 + 29.0)) - 0.5) * 0.3 * uRag;      // more than about 0.3 folds the pattern into swirls close up
   float n = (cheap == 1) ? fbm2(q) : fbm4(q);
   float thr = mix(0.80, 0.30, cov);
   float d = clamp((n - thr) * (5.0 + 2.5 * heap - 2.0 * strat), 0.0, 1.0) * prof * (0.45 + 1.1 * n);

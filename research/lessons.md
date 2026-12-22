@@ -98,3 +98,9 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Did not work:** a 20x aerosol prototype gave a strong colour but a near-black horizon. The reference photographs could not be downloaded (rate limits), so the look was not checked against real skies.
 - **Process:** a reading line that always shows a tick is wrong when the sun is below the horizon; check each claim against the sun height. Test scenes need the camera and sun confirmed in the frame before comparing.
 - **Not done:** the physical fix, a reference photograph check, geography-driven cloud (ocean, valley, mountain), and the check-needed simplifications.
+
+## Windy dusk and the red ozone number (0.9.15)
+- **Worked:** comparing the render with a photograph by sampling the same patches of sky. A full-spectrum calculation of about 40 lines named the fault (one wavelength standing for the screen's red), and green/blue agreeing exactly showed that only one number was wrong. Fitting it took minutes. The twilight round's own reference had used the page's three numbers, so it could not see this: check a reference does not share the thing under test.
+- **Did not work as first written:** fractus on top of cloud streets (a 3× stretch) smeared the heaps into long streaks, and a warp of 0.55 of a cell folded close clouds into swirls. Streets are off for torn heaps and the warp is 0.3. Render several layouts (`ov.shuffle`), including clouds near overhead.
+- **Process:** a `//` comment put in the middle of a one-line `if` block commented out its closing brace; run a syntax check after scripted edits.
+- **Not done:** refit of `Atmo.ms`, a device frame-time check, a real windy-day forecast.

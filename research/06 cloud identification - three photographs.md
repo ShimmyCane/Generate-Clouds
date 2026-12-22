@@ -68,3 +68,21 @@ Photos are not in the repo; no places are named.
 **Also built (2026-12-03):** a full altocumulus sheet (opacus) and altostratus now have a flat, sharp lower edge; stratocumulus with CAPE of 150 or more grows heaps up out of the sheet; sample "Lumpy deck from above".
 
 **Not done:** real streets need the wind to be steady with height, which the data only approximates.
+
+# Round 3: a windy evening (2026-12-22)
+
+The photograph is not in the repo; no place is named.
+
+## 8. Torn heaps lit pink, clear blue above, the Moon up
+- **Reading:** **cumulus fractus** and small flattened cumulus, broken, seen low on one side (up to about 17° above the horizon), with a clear sky overhead. A nearly full Moon about 30° up. Sun at or just below the horizon.
+- **Why:** ragged outlines with no firm edge, on a day the owner called windy. The pink faces are reddened sunlight from behind the camera; the grey-lavender parts are lit only by the sky.
+- **How sure:** Moderately. A broken stratocumulus seen from the side would look much the same at that distance.
+- **Model:** new form "fractus" and sample "Windy evening, torn cumulus". The colour of the sky led to `twilight/05 the red ozone number.md`.
+
+| Rule | Form |
+|---|---|
+| Cumulus, gusts rising from 9 to 16 m/s, CAPE under 300 (fading out by 700) | fractus, named from about 12.5 m/s: outlines pulled into shreds, finer erosion, not drawn out into streets |
+
+The gust is a stand-in for the turbulence at cloud height. The thresholds are judged from one photograph and the cloud atlas, not measured.
+
+**Not matched:** the Moon is drawn at its true size and looks smaller and dimmer than in the photograph, where the lens spreads its light; the clouds come out a little more orange; where the heaps sit depends on the date.
