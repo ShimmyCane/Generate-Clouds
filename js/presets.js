@@ -36,7 +36,7 @@
       text: 'Rows or patches of small rounded clumps, a "mackerel sky". Each clump is about as wide as your thumb at arm\'s length.',
       wx: wx({ mid: 0.6, code: 2 }) },
     { id: 'sc-undulatus', icon: '🌆', name: 'Stratocumulus in rows', level: 'Low', sun: 'dusk', cam: { alt: 0.002, pitch: 20 },
-      text: 'A dark, nearly full sheet lined up in long bands across the wind, with a clear strip low on the horizon that glows pink after sunset. Called undulatus (wave-like). Looks grey-blue because it is lit only by the sky.',
+      text: 'A dark, nearly full sheet lined up in long bands across the wind, with a clear strip low on the horizon that keeps a faint pink glow after sunset. Called undulatus (wave-like). Looks grey-blue because it is lit only by the sky.',
       wx: wx({ low: 1, code: 3, t: 15, td: 12.5, rh: 82, cape: 10, wind: { s: 6, d: 250 }, w850: { s: 8, d: 250 }, w500: { s: 20, d: 285 } }) },
     { id: 'ac-perlucidus', icon: '🐑', name: 'Altocumulus perlucidus', level: 'Mid', sun: 'golden', cam: { alt: 0.002, pitch: 55 },
       text: 'A broad sheet of white clumps with small gaps of blue between them ("perlucidus" means letting light through). Looks like a flock of sheep or a mackerel\'s back.',

@@ -35,7 +35,7 @@
         text = [mk(belt && clear, 'Earth\'s shadow: the grey-blue band low on the side away from the sun is the shadow of the Earth on the air, about ' + Math.round(shadowTop(Math.max(dep, 0.5))) + '° high with the sun ' + (Math.round(dep * 10) / 10) + '° down (it rises about 3° for every degree the sun sinks)',
               !belt ? 'the sun is still at the horizon, the shadow is only starting' : 'low cloud (' + c.pct(c.covLow) + ') hides the horizon opposite the sun'),
           mk(belt && clear, 'Belt of Venus: the pink band above the shadow is sunlight reddened by its long path through the air and scattered back', 'no clear antisolar horizon, so no pink belt to see'),
-          'Purple light: the blue overhead (ozone) mixed with the red glow near the sun.',
+          'Overhead: still blue after sunset, because ozone takes orange and red light out of the long slant path.',
           'Cloud still in direct sun: low cloud (about 1.5 km) goes dark when the sun is 2° down, mid cloud (4 km) at 3°, high cloud (9 km) at 4°; the clouds nearest the sun\'s horizon stay lit longest, and they glow red because only the red light survives the slant path.',
           note].join(' ');
       } else if (el > -12) {
@@ -50,13 +50,13 @@
       text: 'Twenty minutes after sunset, looking away from the sun. The grey-blue band on the horizon is the shadow of the Earth; the pink band above it is the sun\'s reddened light scattered back. The edge climbs about 3 degrees for each degree the sun sinks.',
       wx: GC.wx({ low: 0, mid: 0, high: 0.2, code: 1, rh: 40, cape: 0, aod: 0.1 }) },
     { id: 'twilight-red-undersides', icon: '🌇', name: 'Clouds lit red after sunset', level: 'Mid and high', sun: 'el-2', ov: { shuffle: 5 }, cam: { alt: 0.002, pitch: 12, toward: 'sun' },
-      text: 'The ground is in shadow but the cloud bases at 4 and 9 km still see the sun through the grazing air: they glow red and orange while the low horizon fades to violet. Lower cloud has gone dark already.',
+      text: 'The ground is in shadow but the cloud bases at 4 and 9 km still see the sun through the grazing air: they glow red and orange against a sky that is turning deeper blue. Lower cloud has gone dark already.',
       wx: GC.wx({ low: 0.15, mid: 0.5, high: 0.4, code: 2, rh: 55, frz: 3.4, cape: 0, aod: 0.08 }) },
     { id: 'afterglow-cirrus', icon: '🌌', name: 'Afterglow on high cirrus', level: 'High', sun: 'el-4', ov: { shuffle: 9 }, cam: { alt: 0.002, pitch: 24, toward: 'sun' },
       text: 'Four degrees below the horizon only cloud above about 10 km is still lit. Cirrus glows dull red against a deep blue sky. Anything lower is a dark silhouette.',
       wx: GC.wx({ low: 0.2, mid: 0, high: 0.6, code: 1, rh: 45, cape: 0, aod: 0.08 }) },
-    { id: 'purple-light-haze', icon: '🌆', name: 'Purple light over a hazy horizon', level: 'Haze, broken low cloud', sun: 'el-1', ov: { shuffle: 2, haze: 2.4 }, cam: { alt: 0.002, pitch: 6, toward: 'sun' },
-      text: 'Haze (smoke or dust) widens and reddens the glow on the sun\'s side and dims it; the blue overhead from the ozone layer and the red glow together read purple. Low broken cloud is already in shade. A modest change from the clean case: haze barely changes the twilight opposite the sun.',
+    { id: 'purple-light-haze', icon: '🌆', name: 'Twilight through haze', level: 'Haze, broken low cloud', sun: 'el-1', ov: { shuffle: 2, haze: 2.4 }, cam: { alt: 0.002, pitch: 6, toward: 'sun' },
+      text: 'Haze (smoke or dust) widens and reddens the glow on the sun\'s side and dims it; higher up the sky stays blue. Low broken cloud is already in shade. A modest change from the clean case: haze barely changes the twilight opposite the sun.',
       wx: GC.wx({ low: 0.3, mid: 0, high: 0.25, code: 2, rh: 70, cape: 0, aod: 0.35, pm25: 28 }) }
     ]
   });

@@ -55,7 +55,7 @@
   };
 
   // ---------- air model (same numbers as the shader) ----------
-  var RE = 6371, RA = 6471, BR = [5.802e-3, 13.558e-3, 33.1e-3], BO = [0.650e-3, 1.881e-3, 0.085e-3], BM = 3.996e-3;
+  var RE = 6371, RA = 6471, BR = [5.802e-3, 13.558e-3, 33.1e-3], BO = [2.700e-3, 1.881e-3, 0.085e-3], BM = 3.996e-3;
   var Atmo = GC.Atmo = { SUN_I: 22 };
   function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
   function sph(ro, rd, r) { var b = dot(ro, rd), c = dot(ro, ro) - r * r, h = b * b - c; if (h < 0) return null; h = Math.sqrt(h); return [-b - h, -b + h]; }

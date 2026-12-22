@@ -81,7 +81,7 @@ const float PI = 3.14159265;
 const float RE = 6371.0;
 const float RA = 6471.0;
 const vec3 BR = vec3(5.802e-3, 13.558e-3, 33.1e-3);
-const vec3 BO = vec3(0.650e-3, 1.881e-3, 0.085e-3);
+const vec3 BO = vec3(2.700e-3, 1.881e-3, 0.085e-3);   // red is the effective value for the screen's red, not 680 nm (research/twilight/05); same as js/sun.js
 const float BM = 3.996e-3;
 float gHn; float gT; float gLay; float gMask; float gRaw;
 
