@@ -111,6 +111,12 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Fault:** a failed fetch drew a made-up cumulus sky for a place the city list said was clear. A fallback must not invent the thing the page is about.
 - **Testing:** in software rendering one frame can take seconds, so "wait 2.5 s then read" reads much later. Log times inside the page (wrap `fetch`, watch the pill) to check the order of events.
 
+## Night sky page (0.10.0)
+- **Worked:** testing the compass and tilt code with sensor readings made from known true directions, for every screen turn and both meanings the iPhone heading might have. It found two faults that looked fine on screen: the compass trusted only when the phone lay flat (never, while pointing at the sky), and the wrong reference taken on a first reading in landscape.
+- **Not known:** what a real iPhone reports when the screen faces down. The code takes the reading that agrees with what it already knows; only a real phone can settle it.
+- **Testing:** headless Chromium says "denied" to the motion permission unless the context is given accelerometer, gyroscope and magnetometer.
+- **Testing:** filtering a log to hide stack traces also hid the list of errors. Read the whole list before calling a run clean.
+
 ## Speed and the opening (0.9.17)
 - **Found:** about 8 s of a blank page was the shader being built while the page waited; drawing cost was all on the graphics card; every script, including a 600 KB library used for one full-screen triangle, was loaded before the first picture.
 - **Worked:** a light shader first, the full one behind it; the sharp pass drawn out of sight in time-sized bands, then dissolved in; our own small WebGL layer; loading parts on first use. Comparing all 57 sample skies pixel by pixel before and after caught any change in the picture.
