@@ -7,7 +7,7 @@
    {
      id: 'rainbow', name: 'Rainbow',
      uniforms: { uBow: 'float', uBowTex: 'sampler2D', uSomething: 'vec3' },      // declared in the shader and created in the renderer for you ('vec4[48]' = an array; frame() gives a flat Float32Array)
-     init: function (U, THREE) {},                                              // once, when the renderer starts: textures, initial values
+     init: function (U, G) {},                                                  // once, when the renderer starts: textures (G = GC.GL, js/gl.js), initial values
      glsl: {                                                                    // pieces of the fragment shader, put at fixed hook points
        funcs: '...',   // functions: after the cloud and rain helpers, before precipVeil() and main()
        veil:  '...',   // inside precipVeil(), before it returns: add light to `extra` (vec3). Has rd, od, tw, tc, fog, reach, S, a
@@ -37,30 +37,32 @@
   P.check = function (ok, yes, no) { return (ok ? '✅ ' : '❌ ') + (ok ? yes : no); };
 
   // ---- shader assembly ----
-  function slot(name) { return P.list.map(function (p) { return p.glsl && p.glsl[name] ? '// --- ' + p.id + ' (' + name + ') ---\n' + p.glsl[name] : ''; }).join('\n'); }
-  function decls() {
+  function slot(name, only) { return P.list.filter(function (p) { return !only || only.indexOf(p.id) >= 0; }).map(function (p) { return p.glsl && p.glsl[name] ? '// --- ' + p.id + ' (' + name + ') ---\n' + p.glsl[name] : ''; }).join('\n'); }
+  function decls(only) {
     var out = [];
-    P.list.forEach(function (p) { Object.keys(p.uniforms || {}).forEach(function (n) {
+    P.list.forEach(function (p) { if (only && only.indexOf(p.id) < 0) return; Object.keys(p.uniforms || {}).forEach(function (n) {
       var a = /^(\w+)\[(\d+)\]$/.exec(p.uniforms[n]);                 // 'vec4[48]': an array, declared as  uniform vec4 name[48];  (lightning.js)
       out.push('uniform ' + (a ? a[1] + ' ' + n + '[' + a[2] + ']' : p.uniforms[n] + ' ' + n) + ';   // ' + p.id); }); });
     return out.join('\n');
   }
-  P.assemble = function (src) {
-    return src.replace('//@PH_DECL', decls).replace('//@PH_FUNCS', function () { return slot('funcs'); })
-      .replace('//@PH_VEIL', function () { return slot('veil'); }).replace('//@PH_SKY', function () { return slot('sky'); }).replace('//@PH_UNDER', function () { return slot('under'); }).replace('//@PH_POST', function () { return slot('post'); });
+  // only: the ids to put in (the light build takes just what the core shader itself calls); all of them when left out.
+  P.assemble = function (src, only) {
+    return src.replace('//@PH_DECL', function () { return decls(only); }).replace('//@PH_FUNCS', function () { return slot('funcs', only); })
+      .replace('//@PH_VEIL', function () { return slot('veil', only); }).replace('//@PH_SKY', function () { return slot('sky', only); })
+      .replace('//@PH_UNDER', function () { return slot('under', only); }).replace('//@PH_POST', function () { return slot('post', only); });
   };
 
   // ---- renderer ----
-  P.makeUniforms = function (U, THREE) {
+  P.makeUniforms = function (U, G) {
     P.list.forEach(function (p) {
       var u = p.uniforms || {};
       Object.keys(u).forEach(function (n) {
         var t = u[n], arr = /^(vec4|vec3|float)\[(\d+)\]$/.exec(t);
         if (arr) { U[n] = { value: new Float32Array((arr[1] === 'vec4' ? 4 : arr[1] === 'vec3' ? 3 : 1) * +arr[2]) }; return; }   // array: a flat Float32Array (4 numbers a point, 3 a vector, 1 a float)
-        var v = t === 'float' || t === 'int' ? 0 : t === 'vec2' ? new THREE.Vector2() : t === 'vec3' ? new THREE.Vector3() : t === 'vec4' ? new THREE.Vector4() : null;
+        var v = t === 'float' || t === 'int' ? 0 : t === 'vec2' ? new G.Vector2() : t === 'vec3' ? new G.Vector3() : t === 'vec4' ? new G.Vector4() : null;
         U[n] = { value: v };
       });
-      if (p.init) p.init(U, THREE);
+      if (p.init) p.init(U, G);
     });
   };
   P.apply = function (U, F) {

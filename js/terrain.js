@@ -137,6 +137,9 @@
   var worldPx = null;
   function worldPixels() {
     if (worldPx) return Promise.resolve(worldPx);
+    return GC.need('world').then(readWorld);
+  }
+  function readWorld() {
     return new Promise(function (resolve, reject) {
       if (!window.GC_WORLD) { reject(new Error('no world picture')); return; }
       var img = new Image();

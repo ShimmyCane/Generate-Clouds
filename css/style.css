@@ -12,6 +12,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc3ea; col
 #sky.drag { cursor: grabbing; }
 .noGl { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--paper); border: var(--line);
   border-radius: 16px; padding: 16px 20px; max-width: 80vw; z-index: 5; }
+/* the place's name, large, while the sky is being drawn */
+.card { position: fixed; left: 50%; top: 24%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  max-width: 88vw; text-align: center; color: #fff; text-shadow: 0 1px 3px rgba(10, 30, 60, 0.75), 0 0 18px rgba(10, 30, 60, 0.5); pointer-events: none; z-index: 5;
+  opacity: 1; transition: opacity 0.8s; }
+.card b { font-size: clamp(22px, 5vw, 40px); line-height: 1.2; }
+.card span { font-size: 15px; font-weight: 700; }
+.card.gone { opacity: 0; }
 
 .btn { min-height: 48px; padding: 0 14px; border: var(--line); border-radius: 14px 14px 14px 6px; background: var(--paper); color: var(--ink);
   font: 700 16px system-ui, sans-serif; cursor: pointer; box-shadow: 0 3px 0 var(--ink); }
@@ -33,7 +40,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #8fc3ea; col
 .hud { position: fixed; right: 12px; top: calc(16px + env(safe-area-inset-top)); z-index: 15; background: rgba(248, 251, 255, 0.82);
   border: 2px solid var(--ink); border-radius: 12px; padding: 4px 10px; font: 600 13px system-ui, sans-serif; pointer-events: none; max-width: 46vw; text-align: right; }
 
-.panels { position: fixed; left: 12px; top: calc(68px + env(safe-area-inset-top)); bottom: 136px; width: min(340px, calc(100vw - 24px));
+.panels { position: fixed; left: 12px; top: calc(68px + env(safe-area-inset-top)); bottom: calc(var(--barH, 116px) + 20px + env(safe-area-inset-bottom)); width: min(340px, calc(100vw - 24px));
   overflow-y: auto; z-index: 18; padding: 0 4px 6px 0; -webkit-overflow-scrolling: touch; }
 body[data-panels="off"] .panels, body[data-panels="off"] .bar { display: none; }
 body[data-bar="off"] .panels { bottom: 100px; }
@@ -138,12 +145,15 @@ input[type="range"] { width: 100%; height: 36px; accent-color: var(--deep); marg
 @media (max-width: 700px) {
   .title { font-size: 14px; padding: 0 8px; }
   .hud { top: calc(64px + env(safe-area-inset-top)); max-width: 70vw; }
-  .panels { top: calc(104px + env(safe-area-inset-top)); bottom: 150px; }
+  .panels { top: calc(104px + env(safe-area-inset-top)); bottom: calc(var(--barH, 200px) + 104px + env(safe-area-inset-bottom)); }
   .bar { right: 12px; bottom: calc(96px + env(safe-area-inset-bottom)); }
-  .panels { bottom: 236px; }
   .barLabel { min-width: 74px; }
-  .clock { white-space: normal; max-width: 96px; font-size: 12px; text-align: right; line-height: 1.25; }
+  .clock { white-space: normal; max-width: 140px; margin-left: auto; font-size: 12px; text-align: right; line-height: 1.25; }
   .barRow input[type="range"] { min-width: 40px; }
+  .bar .barRow:first-child { flex-wrap: wrap; row-gap: 0; }                     /* the time slider gets its own line */
+  .bar .barRow:first-child input[type="range"] { order: 1; flex-basis: 100%; }
+  .bar .chips.tight { flex-basis: 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }   /* one row, swiped sideways */
+  .bar .chips.tight .chip { flex: 0 0 auto; }
   .chips.tight .chip { padding: 0 6px; font-size: 13px; }
   .bar .barRow:last-child { flex-wrap: wrap; }
   .errorsPanel { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); }
@@ -168,9 +178,13 @@ input[type="range"] { width: 100%; height: 36px; accent-color: var(--deep); marg
 @keyframes loadSweep { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .loadBar { animation-duration: 3s; } }
 
-/* 0.9.10: a walking joystick, lower left, only when standing on the ground */
-.joy { position: fixed; left: 18px; bottom: 76px; width: 112px; height: 112px; border-radius: 50%; z-index: 40; touch-action: none;
+/* 0.9.10: a walking joystick, lower left, only when standing on the ground.
+   It never covers a control: under the panels and the bar, and beside them while they are open (no room on a phone). */
+.joy { position: fixed; left: 18px; bottom: calc(24px + env(safe-area-inset-bottom)); width: 112px; height: 112px; border-radius: 50%; z-index: 17; touch-action: none;
   background: rgba(20,28,40,.35); border: 1px solid rgba(255,255,255,.35); }
+body[data-panels="on"] .joy { left: 376px; bottom: calc(var(--barH, 116px) + 24px); }
+body[data-panels="on"][data-bar="off"] .joy { bottom: 24px; }
+@media (max-width: 700px) { body[data-panels="on"] .joy { display: none; } }
 .joy[hidden] { display: none; }
 .joyKnob { position: absolute; left: 36px; top: 36px; width: 40px; height: 40px; border-radius: 50%;
   background: rgba(255,255,255,.7); box-shadow: 0 1px 6px rgba(0,0,0,.4); pointer-events: none; }
