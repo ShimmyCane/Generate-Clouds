@@ -27,3 +27,8 @@ Then: "How about this. If it will help, load the page with the following 1) show
 
 ## Not checked
 A real device or graphics card, and the live weather service.
+
+## Then: "Please continue. Then merge"
+- Saved view and 360° panorama match the previous version pixel for pixel. A short video saves with the right frame count. Play, pause, resizing mid-draw and a lost 3-D view behave.
+- One addition: the page no longer waits for good on a graphics driver that never reports a frame as finished.
+- Merged as PR #17.

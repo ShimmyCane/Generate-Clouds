@@ -239,8 +239,9 @@
   // Is the card still drawing the last frame? When it has finished, the time it took is noted.
   R.gpuBusy = function () {
     if (!fence) return false;
-    if (!fence.done()) return true;
-    fence = null; R.frameMs = performance.now() - drawnAt;
+    var took = performance.now() - drawnAt;
+    if (!fence.done() && took < 8000) return true;             // a driver that never says "done" must not freeze the page
+    fence = null; R.frameMs = took;
     return false;
   };
   function mark() { fence = gpu.fence(); drawnAt = performance.now(); }
