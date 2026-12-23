@@ -112,6 +112,10 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Testing:** in software rendering one frame can take seconds, so "wait 2.5 s then read" reads much later. Log times inside the page (wrap `fetch`, watch the pill) to check the order of events.
 
 ## Night sky page (0.10.0)
+- **Did not work:** a separate renderer for the night page. It was quicker to write and looked like a different app; the owner expected the cloud engine. A new view of the sky starts from the engine.
+- **Worked:** feeding the engine rather than copying it: a camera override, one star picture in sky coordinates, a `hideSun` switch. Rendering sample skies before and after, pixel by pixel, showed the cloud page unchanged.
+- **Fault:** stars stored as linear brightness in 8 bits were all white or all invisible under a night exposure of 110. Store the square root and divide the exposure out.
+- **Fault:** a button with `id="figures"` took the cloud page's full-screen `#figures` style and covered the whole bar. Sharing a style sheet shares its id names.
 - **Worked:** testing the compass and tilt code with sensor readings made from known true directions, for every screen turn and both meanings the iPhone heading might have. It found two faults that looked fine on screen: the compass trusted only when the phone lay flat (never, while pointing at the sky), and the wrong reference taken on a first reading in landscape.
 - **Not known:** what a real iPhone reports when the screen faces down. The code takes the reading that agrees with what it already knows; only a real phone can settle it.
 - **Testing:** headless Chromium says "denied" to the motion permission unless the context is given accelerometer, gyroscope and magnetometer.

@@ -41,7 +41,7 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/notes.js` | Notes for improvement (device first, merged with the database) |
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
 | `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
-| `sky.html`, `css/sky.css`, `js/skyview/` | The night-sky page (see below) |
+| `sky.html`, `css/sky.css`, `js/skyview/` | The night-sky page: the same engine, held the way the phone is (see below) |
 | `research/` | Background notes: clouds, light and colour, data sources, 3-D methods, one folder per natural effect, the night sky |
 
 ## From numbers to a sky (`js/skymodel.js`)
@@ -175,6 +175,14 @@ Any touch, key or wheel skips to the end. "Reduce motion" on the device skips st
 ## Night sky page (0.10.0)
 
 `sky.html`, opened from ⚙️ on the cloud page. It shows what a cloudless night would show from a place, and follows the phone as it is pointed at the sky.
+
+**One engine.** The picture is drawn by the cloud page's code: the sky model is given clear, dry air, and `js/shader.js` draws the sky, ground, Sun, twilight, Moon, Milky Way and planets as it does on the cloud page, with the same buttons and panels around it. What the night page adds:
+
+- `js/skyview/scene.js`: gives the renderer the camera the phone is held at (`Renderer.look`, roll included) and a picture of every catalogued star in right ascension and declination, which the shader turns into place each frame (`uStarEq`, `uStarAx`). So one picture serves every place and moment, and hills hide stars.
+- `js/skyview/overlay.js`: the lines and names, in the same flat projection as the shader, so they sit on their stars (measured within about 2 px).
+- "Daylight" off is the engine's `hideSun`: the light of a Sun well below the horizon, with the Moon's phase still from the true Sun.
+
+None of this changes the cloud page: five sample skies rendered the same, pixel for pixel, before and after.
 
 - **Pointing:** "Point my phone" uses the motion sensors and compass; "Just look around" is drag and pinch. Dragging sideways while pointing lines the compass up.
 - **Shown:** stars to magnitude 6 in their colours, the 88 constellations (lines and names), bright star names, planets, the Moon with its phase, the Sun, the Milky Way, Messier galaxies, nebulae and clusters, meteor shower radiants, and as options a grid with the Sun's path and the equator, a see-through ground, and a red night light.

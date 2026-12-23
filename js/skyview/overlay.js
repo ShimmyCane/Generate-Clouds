@@ -1,5 +1,6 @@
-/* Generate Clouds, night sky page — everything drawn over the stars: horizon and compass, constellation lines and names,
-   star names, planets, the Sun and Moon, deep-sky objects, meteor radiants, and the arrow to something being looked for. */
+/* Generate Clouds, night sky page — what is drawn over the engine's picture: compass letters, constellation lines and
+   names (dashed, as on the cloud page), star and planet names, deep-sky objects, meteor radiants, and the arrow to something
+   being looked for. The projection is the engine's own (a flat picture, js/shader.js), so lines sit on their stars. */
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
@@ -7,18 +8,12 @@
   var V = GC.SkyOverlay = {};
   var FONT = 'px system-ui, -apple-system, "Segoe UI", sans-serif';
 
-  // Screen place (CSS px) of an east-north-up direction, or null when it is far behind.
+  // Screen place (CSS px) of an east-north-up direction, or null when it is behind or far off to the side.
   V.project = function (sc, v) {
     var b = sc.basis, z = A.dot(v, b.f);
-    if (z < -0.25) return null;
-    var k = sc.scale / (1 + z);
+    if (z < 0.12) return null;
+    var k = sc.scale / z;
     return [sc.w / 2 + A.dot(v, b.r) * k, sc.h / 2 - A.dot(v, b.u) * k, z];
-  };
-  // And back: the direction under a point of the screen.
-  V.unproject = function (sc, x, y) {
-    var sx = (x - sc.w / 2) / sc.scale, sy = (sc.h / 2 - y) / sc.scale, r2 = sx * sx + sy * sy, b = sc.basis;
-    var cx = 2 * sx / (1 + r2), cy = 2 * sy / (1 + r2), cz = (1 - r2) / (1 + r2);
-    return [0, 1, 2].map(function (i) { return b.r[i] * cx + b.u[i] * cy + b.f[i] * cz; });
   };
   function onScreen(sc, p, m) { return p && p[0] > -m && p[0] < sc.w + m && p[1] > -m && p[1] < sc.h + m; }
 
@@ -81,13 +76,21 @@
   }
 
   V.draw = function (ctx, sc) {
-    var opt = sc.opt, K = sc.K, cat = A.catalog(), scale = sc.scale;
+    var opt = sc.opt, K = sc.K, cat = A.catalog();
     function eq(v) { return A.mul(K, v); }
     function seen(v) { return v[2] > -0.005 || opt.see; }
     ctx.setTransform(sc.dpr, 0, 0, sc.dpr, 0, 0); ctx.clearRect(0, 0, sc.w, sc.h);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     labels = []; boxes = (sc.reserved || []).slice();             // no names under the page's own buttons and heading
     var dayDim = 1 - 0.35 * sc.day;
+    if (opt.see) {                                               // the engine's ground hides what is under it: mark those stars here
+      ctx.fillStyle = '#cfe0ff';
+      for (var n = 0; n < cat.stars.length && cat.stars[n].mag <= 4.5; n++) {
+        var under = eq(cat.stars[n].v), at = under[2] < 0 && V.project(sc, under);
+        if (onScreen(sc, at, 5)) { ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc(at[0], at[1], Math.max(0.8, 2.4 - 0.4 * cat.stars[n].mag), 0, Math.PI * 2); ctx.fill(); }
+      }
+      ctx.globalAlpha = 1;
+    }
 
     // grid, the Sun's path and the celestial equator
     if (opt.grid) {
@@ -100,8 +103,7 @@
       ctx.strokeStyle = 'rgb(110,220,200)';
       path(ctx, sc, circle(3, function (a) { return eq(A.equ(a, 0)); }), 0.45);
     }
-    ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgb(150,170,200)';
-    path(ctx, sc, circle(3, function (a) { return A.enu(0, a); }), 0.7);
+    if (opt.see) { ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgb(150,170,200)'; path(ctx, sc, circle(3, function (a) { return A.enu(0, a); }), 0.7); }
     [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]].forEach(function (d) {
       var p = V.project(sc, A.enu(2.2, d[1]));
       if (p) label(p[0], p[1], d[0], d[0].length === 1 ? 17 : 13, d[0] === 'N' ? '#ff9d8a' : '#cfe0ff', 0, { bold: true });
@@ -110,12 +112,13 @@
     // constellations
     cat.constellations.forEach(function (c) {
       if (opt.lines) {
-        ctx.lineWidth = c.rank === 1 ? 1.4 : 1.1; ctx.strokeStyle = 'rgb(128,170,255)';
-        c.lines.forEach(function (ln) { path(ctx, sc, ln.map(eq), (c.rank === 1 ? 0.52 : c.rank === 2 ? 0.42 : 0.32) * dayDim); });
+        ctx.lineWidth = c.rank === 1 ? 1.4 : 1.1; ctx.strokeStyle = sc.day > 0.5 ? '#fff' : 'rgb(214,232,255)'; ctx.setLineDash([6, 5]);
+        c.lines.forEach(function (ln) { path(ctx, sc, ln.map(eq), c.rank === 1 ? 0.55 : c.rank === 2 ? 0.45 : 0.34); });
+        ctx.setLineDash([]);
       }
       if (opt.names) {
         var v = eq(c.v), p = seen(v) && V.project(sc, v);
-        if (p) label(p[0], p[1], c.name.toUpperCase(), c.rank === 1 ? 13 : 11, 'rgba(172,200,255,' + (v[2] < 0 ? 0.4 : 0.85) + ')', 3 + c.rank);
+        if (p) label(p[0], p[1], c.name, c.rank === 1 ? 15 : 13, 'rgba(230,240,255,' + (v[2] < 0 ? 0.4 : 0.85) + ')', 3 + c.rank);
       }
     });
 
@@ -152,43 +155,40 @@
       label(p[0], p[1] + 22, sh.name + ' meteors', 12, '#ffd678', 2.6);
     });
 
-    // planets
+    // planets: the engine draws the point at night; otherwise (by day, below the ground, or before the full picture) a dot here
     if (opt.planets) sc.planets.forEach(function (pl) {
       var p = seen(pl.dir) && V.project(sc, pl.dir);
       if (!onScreen(sc, p, 20)) return;
       var r = GC.clamp(4.6 - pl.mag * 0.7, 3, 7.5), col = 'rgb(' + pl.colour.map(function (c) { return Math.round(c * 255); }).join(',') + ')';
-      ctx.globalAlpha = (pl.alt < 0 ? 0.45 : 1) * (sc.day > 0.6 && pl.mag > -3 ? 0.55 : 1);
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.fill();
-      if (pl.id === 'saturn') { ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(p[0], p[1], r * 2, r * 0.6, -0.4, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.globalAlpha = 1;
+      if (!(sc.engine && pl.alt > 0.5 && (!opt.daylight || sc.sunAlt < -8))) {
+        ctx.globalAlpha = (pl.alt < 0 ? 0.45 : 1) * (sc.day > 0.6 && pl.mag > -3 ? 0.55 : 1);
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r * 0.7, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
       label(p[0], p[1] + r + 10, pl.name, 13, col, 2.5, { bold: true, other: p[1] - r - 10 });
     });
 
-    // the Sun: shown, or marked where it hides
+    // the Sun: the engine draws it; here its name, or a ring where it is when it is below the ground or hidden
     var sun = sc.sun, su = seen(sun.dir) && V.project(sc, sun.dir);
     if (onScreen(sc, su, 60)) {
-      var sr = Math.max(scale * rad(0.267), 12);
-      if (opt.daylight && sun.alt > -0.8) {
-        var g = ctx.createRadialGradient(su[0], su[1], sr * 0.6, su[0], su[1], sr * 3.2);
-        g.addColorStop(0, 'rgba(255,240,190,0.85)'); g.addColorStop(1, 'rgba(255,220,140,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(su[0], su[1], sr * 3.2, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fff8dc'; ctx.beginPath(); ctx.arc(su[0], su[1], sr, 0, Math.PI * 2); ctx.fill();
-        label(su[0], su[1] + sr + 11, 'Sun', 13, '#fff3c4', 2, { bold: true });
-      } else {
+      var sr = Math.max(sc.scale * rad(0.267), 12);
+      if (opt.daylight && sun.alt > -0.8) label(su[0], su[1] + sr + 11, 'Sun', 13, '#fff3c4', 2, { bold: true });
+      else {
         ctx.strokeStyle = 'rgba(255,214,120,0.8)'; ctx.lineWidth = 1.4; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(su[0], su[1], sr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
         label(su[0], su[1] + sr + 11, opt.daylight ? 'Sun (set)' : 'Sun (hidden)', 12, '#ffd678', 2);
       }
     }
 
-    // the Moon
+    // the Moon: the engine draws it at its true size; below the ground, a small drawing of its phase marks the place
     var moon = sc.moon, mp = seen(moon.dir) && V.project(sc, moon.dir);
     if (onScreen(sc, mp, 40)) {
-      var mr = Math.max(scale * moon.radius, 11), ms = moon.pos.sunDir, sd = [ms[0], -ms[2], ms[1]], d = A.dot(sd, moon.dir);
-      var t = A.norm([sd[0] - moon.dir[0] * d, sd[1] - moon.dir[1] * d, sd[2] - moon.dir[2] * d]);
-      var q = V.project(sc, A.norm([moon.dir[0] + t[0] * 0.02, moon.dir[1] + t[1] * 0.02, moon.dir[2] + t[2] * 0.02]));
-      ctx.globalAlpha = moon.alt < 0 ? 0.4 : 1;
-      moonDisc(ctx, mp[0], mp[1], mr, moon.illum, q ? Math.atan2(q[1] - mp[1], q[0] - mp[0]) : 0);
-      ctx.globalAlpha = 1;
+      var mr = Math.max(sc.scale * moon.radius, 7);
+      if (moon.alt < -0.5) {
+        var ms = moon.pos.sunDir, sd = [ms[0], -ms[2], ms[1]], d = A.dot(sd, moon.dir);
+        var t = A.norm([sd[0] - moon.dir[0] * d, sd[1] - moon.dir[1] * d, sd[2] - moon.dir[2] * d]);
+        var q = V.project(sc, A.norm([moon.dir[0] + t[0] * 0.02, moon.dir[1] + t[1] * 0.02, moon.dir[2] + t[2] * 0.02]));
+        ctx.globalAlpha = 0.45; moonDisc(ctx, mp[0], mp[1], mr, moon.illum, q ? Math.atan2(q[1] - mp[1], q[0] - mp[0]) : 0); ctx.globalAlpha = 1;
+      }
       boxes.push([mp[0] - mr, mp[1] - mr, mr * 2, mr * 2]);
       label(mp[0], mp[1] + mr + 11, 'Moon', 13, '#f4f1e6', 2, { bold: true });
     }

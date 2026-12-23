@@ -3,108 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#04070f">
 <title>Night sky — Generate Clouds</title>
+<link rel="stylesheet" href="css/style.css?v=0.10.0">
 <link rel="stylesheet" href="css/sky.css?v=0.10.0">
 </head>
-<body>
-<canvas id="sky"></canvas>
+<body class="skyPage">
+<canvas id="sky" aria-hidden="true"></canvas>
 <canvas id="over" aria-label="The night sky. Drag to look around, pinch to zoom, tap something to name it."></canvas>
 
 <header class="top">
-  <a class="btn" href="index.html" aria-label="Back to the clouds">← Clouds</a>
-  <div class="hud" id="hud" role="status"></div>
-  <button class="btn square" id="gear" type="button" aria-label="Settings">⚙️</button>
+  <a class="btn square" href="index.html" aria-label="Back to the clouds">☁️</a>
+  <div class="title">🌌 Night sky</div>
 </header>
+<div class="hud" id="hud" role="status"></div>
 <div class="note" id="note" hidden></div>
 
-<nav class="bar">
-  <button class="tool" id="point" type="button"><span>📱</span><b>Point</b></button>
-  <button class="tool" id="daylight" type="button"><span>☀️</span><b>Daylight</b></button>
-  <button class="tool" id="figures" type="button"><span>✨</span><b>Figures</b></button>
-  <button class="tool" id="find" type="button"><span>🔍</span><b>Find</b></button>
-  <button class="tool" id="tonight" type="button"><span>🌙</span><b>Tonight</b></button>
-</nav>
+<footer class="bar">
+  <div class="skyTools">
+    <button class="chip" id="point" type="button"><span>📱</span>Point</button>
+    <button class="chip" id="daylight" type="button"><span>☀️</span>Daylight</button>
+    <button class="chip" id="figBtn" type="button"><span>✨</span>Figures</button>
+    <button class="chip" id="find" type="button"><span>🔍</span>Find</button>
+    <button class="chip" id="tonight" type="button"><span>🌙</span>Tonight</button>
+  </div>
+</footer>
+<button class="gear" id="gear" type="button" aria-label="Night sky settings">⚙️</button>
 
-<div class="card" id="info" hidden></div>
+<div class="panel info" id="info" hidden></div>
 
-<section class="sheet" id="findSheet" hidden>
-  <div class="sheetHead"><h2>Find</h2><button class="btn square" data-close type="button" aria-label="Close">✖</button></div>
-  <input type="search" id="findText" placeholder="Planet, star, constellation, M31…" aria-label="Search the sky" autocomplete="off">
-  <ul class="list" id="findList"></ul>
+<section class="panel sheet" id="findSheet" hidden>
+  <div class="panelHead"><span class="panelIcon">🔍</span><span class="panelTitle">Find</span><button class="btn square" data-close type="button" aria-label="Close">✖</button></div>
+  <div class="panelBody">
+    <input type="search" id="findText" placeholder="Planet, star, constellation, M31…" aria-label="Search the sky" autocomplete="off">
+    <ul class="list" id="findList"></ul>
+  </div>
 </section>
 
-<section class="sheet" id="tonightSheet" hidden>
-  <div class="sheetHead"><h2>Tonight</h2><button class="btn square" data-close type="button" aria-label="Close">✖</button></div>
-  <div id="tonightBody"></div>
+<section class="panel sheet" id="tonightSheet" hidden>
+  <div class="panelHead"><span class="panelIcon">🌙</span><span class="panelTitle">Tonight</span><button class="btn square" data-close type="button" aria-label="Close">✖</button></div>
+  <div class="panelBody" id="tonightBody"></div>
 </section>
 
-<section class="sheet" id="setSheet" hidden>
-  <div class="sheetHead"><h2>Night sky settings</h2><button class="btn square" data-close type="button" aria-label="Close">✖</button></div>
+<aside class="drawer" id="setSheet" hidden>
+  <div class="drawerHead"><h2>Night sky settings</h2><button class="btn square" data-close type="button" aria-label="Close">✖</button></div>
 
-  <h3>Show</h3>
-  <div class="chips" id="shows">
-    <button class="chip" data-opt="daylight" type="button">Sun and daylight</button>
-    <button class="chip" data-opt="lines" type="button">Constellation lines</button>
-    <button class="chip" data-opt="names" type="button">Constellation names</button>
-    <button class="chip" data-opt="starNames" type="button">Star names</button>
-    <button class="chip" data-opt="planets" type="button">Planets</button>
-    <button class="chip" data-opt="milky" type="button">Milky Way</button>
-    <button class="chip" data-opt="deep" type="button">Galaxies, nebulae, clusters</button>
-    <button class="chip" data-opt="grid" type="button">Grid, Sun's path, equator</button>
-    <button class="chip" data-opt="see" type="button">See through the ground</button>
-    <button class="chip" data-opt="red" type="button">Red night light</button>
-  </div>
+  <div class="setting"><label>Show</label>
+    <div class="chips" id="shows">
+      <button class="chip" data-opt="daylight" type="button">Sun and daylight</button>
+      <button class="chip" data-opt="lines" type="button">Constellation lines</button>
+      <button class="chip" data-opt="names" type="button">Constellation names</button>
+      <button class="chip" data-opt="starNames" type="button">Star names</button>
+      <button class="chip" data-opt="planets" type="button">Planets</button>
+      <button class="chip" data-opt="milky" type="button">Milky Way</button>
+      <button class="chip" data-opt="deep" type="button">Galaxies, nebulae, clusters</button>
+      <button class="chip" data-opt="grid" type="button">Grid, Sun's path, equator</button>
+      <button class="chip" data-opt="see" type="button">See through the ground</button>
+      <button class="chip" data-opt="red" type="button">Red night light</button>
+    </div></div>
 
-  <h3>How dark it is where you are</h3>
-  <div class="chips" id="darks">
-    <button class="chip" data-dark="country" type="button">Countryside</button>
-    <button class="chip" data-dark="town" type="button">Town</button>
-    <button class="chip" data-dark="city" type="button">City</button>
-  </div>
+  <div class="setting"><label>How dark it is where you are</label>
+    <div class="seg" id="darks"><button data-dark="country" type="button">Countryside</button><button data-dark="town" type="button">Town</button><button data-dark="city" type="button">City</button></div></div>
 
-  <h3>Time</h3>
-  <p class="line" id="timeNow"></p>
-  <label class="slider">Hours earlier or later <input type="range" id="hours" min="-12" max="12" step="0.25" value="0"></label>
-  <div class="row"><input type="datetime-local" id="when" aria-label="Another date and time"><button class="chip" id="nowBtn" type="button">Now</button></div>
+  <div class="setting"><label>Time</label>
+    <p class="line" id="timeNow"></p>
+    <label class="slider"><span>Hours earlier or later</span><input type="range" id="hours" min="-12" max="12" step="0.25" value="0"></label>
+    <div class="row"><input type="datetime-local" id="when" aria-label="Another date and time"><button class="chip" id="nowBtn" type="button">Now</button></div></div>
 
-  <h3>Place</h3>
-  <p class="line" id="placeNow"></p>
-  <div class="chips"><button class="chip" id="locate" type="button">📍 Use where I am</button></div>
-  <div class="chips" id="cities"></div>
-  <div class="row">
-    <input type="number" id="lat" step="0.01" min="-90" max="90" placeholder="Latitude" aria-label="Latitude">
-    <input type="number" id="lon" step="0.01" min="-180" max="180" placeholder="Longitude" aria-label="Longitude">
-    <button class="chip" id="setPlace" type="button">Set</button>
-  </div>
+  <div class="setting"><label>Place</label>
+    <p class="line" id="placeNow"></p>
+    <button class="btn wide" id="locate" type="button">📡 Use where I am</button>
+    <div class="chips" id="cities"></div>
+    <div class="row">
+      <label class="mini">Lat <input type="number" id="lat" step="0.01" min="-90" max="90"></label>
+      <label class="mini">Lon <input type="number" id="lon" step="0.01" min="-180" max="180"></label>
+      <button class="btn" id="setPlace" type="button">Go</button>
+    </div></div>
 
-  <h3>What this is not</h3>
-  <p class="small">A calculation, not a camera: it shows where things are on a cloudless night, without hills, buildings or haze in the way. A phone compass can be off by 10° or more near metal or a car; drag sideways to line the sky up with the Moon or a bright star. Planet places are good to a fraction of a degree. No satellites or comets.</p>
-  <p class="small" id="credits">Stars, constellations and Messier objects: d3-celestial, © 2015 Olaf Frohn (BSD 3-clause). Magnetic north: World Magnetic Model 2025 (NOAA and BGS). Your place stays on this device; nothing is sent anywhere.</p>
-</section>
+  <p class="hint"><b>What this is not:</b> a camera. It is a calculated picture of a cloudless night, without buildings, trees or haze, and the ground is a rough shape of the land. A phone compass can be off by 10° or more near metal or a car; drag sideways to line the sky up with the Moon or a bright star. Planet places are good to a fraction of a degree. No satellites or comets.</p>
+  <p class="hint" id="credits">Stars, constellations and Messier objects: d3-celestial, © 2015 Olaf Frohn (BSD 3-clause). Magnetic north: World Magnetic Model 2025 (NOAA and BGS). Your place stays on this device; nothing is sent anywhere.</p>
+</aside>
 
 <div class="start" id="start">
-  <div class="startBox">
-    <h1>🌌 Night sky</h1>
-    <p>Point your phone at the sky to see what is there on a cloudless night. It asks for your location and motion sensors.</p>
-    <button class="btn primary" id="goPoint" type="button">📱 Point my phone</button>
-    <button class="btn" id="goDrag" type="button">Just look around</button>
+  <div class="panel startBox">
+    <div class="panelHead"><span class="panelIcon">🌌</span><span class="panelTitle">Night sky</span></div>
+    <div class="panelBody">
+      <p>Point your phone at the sky to see what is there on a cloudless night. It asks for your location and motion sensors.</p>
+      <button class="btn wide primary" id="goPoint" type="button">📱 Point my phone</button>
+      <button class="btn wide" id="goDrag" type="button">Just look around</button>
+    </div>
   </div>
 </div>
 
 <div class="redLight" aria-hidden="true"></div>
 
 <script defer src="js/core.js?v=0.10.0"></script>
+<script defer src="js/gl.js?v=0.10.0"></script>
 <script defer src="js/sun.js?v=0.10.0"></script>
 <script defer src="js/moon.js?v=0.10.0"></script>
 <script defer src="js/planets.js?v=0.10.0"></script>
 <script defer src="js/milkyway.js?v=0.10.0"></script>
 <script defer src="js/presets.js?v=0.10.0"></script>
+<script defer src="js/skymodel.js?v=0.10.0"></script>
+<script defer src="js/terrain.js?v=0.10.0"></script>
+<script defer src="js/phenomena.js?v=0.10.0"></script>
+<script defer src="js/bowdata.js?v=0.10.0"></script>
+<script defer src="js/phenomena/rainbow.js?v=0.10.0"></script>
+<script defer src="js/phenomena/crepuscular.js?v=0.10.0"></script>
+<script defer src="js/phenomena/twilight.js?v=0.10.0"></script>
+<script defer src="js/phenomena/moon.js?v=0.10.0"></script>
+<script defer src="js/phenomena/planets.js?v=0.10.0"></script>
+<script defer src="js/phenomena/milkyway.js?v=0.10.0"></script>
+<script defer src="js/phenomena/fog.js?v=0.10.0"></script>
+<script defer src="js/phenomena/lightning.js?v=0.10.0"></script>
+<script defer src="js/phenomena/aerosol-sunset.js?v=0.10.0"></script>
+<script defer src="js/shader.js?v=0.10.0"></script>
+<script defer src="js/renderer.js?v=0.10.0"></script>
 <script defer src="js/skyview/catalog.js?v=0.10.0"></script>
 <script defer src="js/skyview/geomag.js?v=0.10.0"></script>
 <script defer src="js/skyview/astro.js?v=0.10.0"></script>
 <script defer src="js/skyview/orient.js?v=0.10.0"></script>
-<script defer src="js/skyview/paint.js?v=0.10.0"></script>
+<script defer src="js/skyview/scene.js?v=0.10.0"></script>
 <script defer src="js/skyview/overlay.js?v=0.10.0"></script>
 <script defer src="js/skyview/page.js?v=0.10.0"></script>
 </body>

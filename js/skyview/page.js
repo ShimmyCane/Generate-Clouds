@@ -9,7 +9,7 @@
   var saved = GC.store.get('gc.sky', {}) || {};
   var opt = { daylight: true, lines: true, names: true, starNames: true, planets: true, milky: true, deep: true, grid: false, see: false, red: false };
   Object.keys(opt).forEach(function (k) { if (typeof saved[k] === 'boolean') opt[k] = saved[k]; });
-  var DARK = { country: { lim: 6.0, town: 0.06, milky: 1 }, town: { lim: 4.8, town: 0.45, milky: 0.45 }, city: { lim: 3.6, town: 1, milky: 0.12 } };
+  var DARK = { country: 6.0, town: 4.8, city: 3.6 };      // the faintest star named or picked (the picture's own limits: js/skyview/scene.js)
   opt.dark = DARK[saved.dark] ? saved.dark : GC.settings.lightPol <= 0.3 ? 'country' : GC.settings.lightPol <= 0.65 ? 'town' : 'city';
   function valid(p) { return p && isFinite(p.lat) && isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180; }
   var last = GC.store.get('gc.last', null);
@@ -50,17 +50,17 @@
 
   // ---------- the scene ----------
   var sky = $('sky'), over = $('over'), ctx = over.getContext('2d');
-  var W = 0, H = 0, dpr = 1, fov = 68, dirty = true, scene = null, target = null, picked = null, glide = null;
+  var W = 0, H = 0, dpr = 1, dirty = true, scene = null, target = null, picked = null, glide = null;
+  var fov = window.innerHeight > window.innerWidth ? 80 : 62;      // degrees from the bottom of the screen to the top
   function resize() {
     W = over.clientWidth; H = over.clientHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
-    [sky, over].forEach(function (c) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); });
+    over.width = Math.round(W * dpr); over.height = Math.round(H * dpr); GC.SkyScene.resize();
     reserve(); dirty = true;
   }
   // The parts of the screen the buttons and the heading cover, for the labels to keep out of.
   var reserved = [];
   function reserve() {
-    var heading = document.createRange(); heading.selectNodeContents($('hud'));
-    reserved = [document.querySelector('.top a'), $('gear'), document.querySelector('.bar'), heading].map(function (el) {
+    reserved = [document.querySelector('.top'), $('gear'), document.querySelector('.bar'), $('hud')].map(function (el) {
       var b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height];
     }).filter(function (b) { return b[2] > 0; });
   }
@@ -71,15 +71,12 @@
     return A.mul(sc.K, obj.v);
   }
   function build() {
-    var ms = nowMs(), lat = place.lat, lon = place.lon, sun = A.sun(lat, lon, ms), moon = A.moon(lat, lon, ms), d = DARK[opt.dark];
-    var scale = Math.min(W, H) / 2 / Math.tan(rad(fov) / 4);
-    var day = opt.daylight ? GC.smooth(-16, -9, sun.alt) : 0;
-    var moonLight = GC.clamp(moon.illum * moon.illum * GC.smooth(-2, 30, moon.alt), 0, 1) * (1 - day);
+    var ms = nowMs(), lat = place.lat, lon = place.lon, sun = A.sun(lat, lon, ms), moon = A.moon(lat, lon, ms);
+    var day = opt.daylight ? GC.smooth(-12, -4, sun.alt) : 0;
     var sc = {
-      ms: ms, w: W, h: H, dpr: dpr, scale: scale, fov: fov, half: [W / 2 / scale, H / 2 / scale], basis: O.basis(), K: A.skyMatrix(lat, lon, ms),
-      sun: sun, moon: moon, planets: A.planets(lat, lon, ms), showers: A.showers(ms), sunAlt: sun.alt, sunDir: sun.dir, day: day,
-      lim: A.limit(opt.daylight ? sun.alt : -90, d.lim, moon.alt > -1 ? moon : null), town: d.town * (1 - day), moonDir: moon.dir, moonLight: moonLight,
-      milky: opt.milky ? d.milky * (1 - 0.8 * moonLight) * (1 - day) : 0, see: opt.see, zoom: GC.clamp(Math.sqrt(68 / fov), 0.8, 1.9),
+      place: place, ms: ms, w: W, h: H, dpr: dpr, scale: H / 2 / Math.tan(rad(fov) / 2), fov: fov, basis: O.basis(), K: A.skyMatrix(lat, lon, ms),
+      sun: sun, moon: moon, planets: A.planets(lat, lon, ms), showers: A.showers(ms), sunAlt: sun.alt, day: day,
+      lim: A.limit(opt.daylight ? sun.alt : -90, DARK[opt.dark], moon.alt > -1 ? moon : null), engine: GC.SkyScene.full(),
       opt: opt, target: target, picked: picked, sensing: O.sensing, reserved: reserved
     };
     sc.direction = function (obj) { return direction(sc, obj); };
@@ -87,8 +84,8 @@
   }
   function draw() {
     scene = build();
-    GC.SkyPaint.draw(scene);
     V.draw(ctx, scene);
+    return scene;
   }
   var hudAt = 0, noCompassTold = false, unsettledTold = false;
   function hud(now) {
@@ -105,7 +102,7 @@
     else if (O.sensing && O.compass === 'ok' && !O.settled && !unsettledTold) { unsettledTold = true; note('Hold the phone upright at eye level for a moment so the compass can settle.', 7000); }
   }
 
-  var lastT = 0, lastSecond = 0;
+  var lastT = 0;
   function tick(t) {
     requestAnimationFrame(tick);
     var dt = lastT ? (t - lastT) / 1000 : 0.016; lastT = t;
@@ -116,9 +113,8 @@
       O.az = (O.az + dAz * k + 360) % 360; O.alt += dAlt * k; dirty = true;
       if (Math.abs(dAz) < 0.3 && Math.abs(dAlt) < 0.3) glide = null;
     }
-    var second = Math.floor(t / 2000);
-    if (second !== lastSecond) { lastSecond = second; dirty = true; }      // the stars move with the clock
-    if (dirty) { dirty = false; draw(); }
+    var moved = dirty; dirty = false;
+    GC.SkyScene.tick(t, moved, draw);                   // it also keeps up with the turning sky
     hud(t);
   }
 
@@ -126,7 +122,7 @@
   var pts = {}, moved = 0, downAt = 0, pinch = 0;
   function count() { return Object.keys(pts).length; }
   function spread() { var k = Object.keys(pts); return Math.hypot(pts[k[0]].x - pts[k[1]].x, pts[k[0]].y - pts[k[1]].y); }
-  function zoom(f) { fov = GC.clamp(fov * f, 18, 130); dirty = true; }
+  function zoom(f) { fov = GC.clamp(fov * f, 20, 105); dirty = true; }
   over.addEventListener('pointerdown', function (e) {
     pts[e.pointerId] = { x: e.clientX, y: e.clientY }; try { over.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ }
     if (count() === 1) { moved = 0; downAt = Date.now(); }
@@ -138,7 +134,7 @@
     var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     if (count() === 2) { var s = spread(); if (pinch > 10 && s > 10) zoom(pinch / s); pinch = s; return; }
     if (moved < 6) return;
-    O.drag(dx, dy, deg(2 / scene.scale)); dirty = true;
+    O.drag(dx, dy, deg(1 / scene.scale)); dirty = true;
     if (O.sensing && Math.abs(O.manual) > 2) note('Compass turned ' + (O.manual > 0 ? '+' : '−') + Math.abs(Math.round(O.manual)) + '° to line up.', 3500, { label: 'Reset', run: function () { O.manual = 0; } });
   });
   function up(e) {
@@ -185,7 +181,7 @@
     } else if (o.kind === 'moon') {
       var m = sc.moon;
       out.push(A.phaseName(m.phase) + ' · ' + Math.round(m.illum * 100) + '% lit');
-      out.push(Math.round(m.distKm / 1000) * 1000 + ' km away'); out.push('Drawn larger than life');
+      out.push(Math.round(m.distKm / 1000) * 1000 + ' km away');
     } else if (o.kind === 'sun') out.push('Our star. Never look straight at it.');
     else if (o.kind === 'deep') out.push(o.type + ' · brightness ' + o.mag.toFixed(1) + (o.mag > 6 ? ' (needs binoculars)' : ''));
     else if (o.kind === 'constellation') out.push('Constellation' + (o.english ? ' · “' + o.english + '”' : ''));
@@ -288,7 +284,7 @@
     document.querySelectorAll('[data-opt]').forEach(function (b) { b.classList.toggle('on', !!opt[b.dataset.opt]); });
     document.querySelectorAll('[data-dark]').forEach(function (b) { b.classList.toggle('on', b.dataset.dark === opt.dark); });
     $('daylight').classList.toggle('on', opt.daylight);
-    $('figures').classList.toggle('on', opt.lines || opt.names);
+    $('figBtn').classList.toggle('on', opt.lines || opt.names);
     $('point').classList.toggle('on', O.sensing);
     document.body.classList.toggle('red', opt.red);
     $('placeNow').textContent = placeText();
@@ -308,7 +304,7 @@
     if (scene && scene.sunAlt > -6) note(opt.daylight ? 'Sun and daylight back.' : 'Sun and daylight hidden: these are the stars behind the blue.', 3500);
     else note(opt.daylight ? 'Sun and daylight on (it is night now, so nothing changes).' : 'Sun and daylight hidden.', 3000);
   });
-  $('figures').addEventListener('click', function () { var on = !(opt.lines || opt.names); opt.lines = opt.names = on; change(); });
+  $('figBtn').addEventListener('click', function () { var on = !(opt.lines || opt.names); opt.lines = opt.names = on; change(); });
   $('hours').addEventListener('input', function () { time.hours = +$('hours').value; tonightKey = ''; syncSettings(); dirty = true; });
   $('when').addEventListener('change', function () {
     var t = new Date($('when').value).getTime();
@@ -352,13 +348,13 @@
   GC.skyDebug = function () {
     var at = scene && A.altaz(scene.basis.f);
     return scene && { az: at.az, alt: at.alt, fov: fov, lim: scene.lim, sunAlt: scene.sunAlt, day: scene.day, sensing: O.sensing, compass: O.compass, declination: O.declination,
-      place: place, opt: opt, target: target && title(target), picked: picked && title(picked), errors: GC.errors };
+      place: place, opt: opt, target: target && title(target), picked: picked && title(picked), errors: GC.errors, picture: GC.SkyScene.debug() };
   };
 
   // ---------- start ----------
   O.declination = GC.declination(place.lat, place.lon, nowMs());
-  if (!GC.SkyPaint.init(sky)) { note('This browser cannot draw the sky (WebGL is off).', 0); return; }
-  GC.SkyPaint.onRestore = function () { dirty = true; };
+  if (!GC.SkyScene.init(sky)) { note('This browser cannot draw the sky (WebGL is off).', 0); return; }
+  GC.Renderer.onLost = function () { note('The picture was lost (graphics memory). Reload the page.', 0); };
   resize();
   // the first view faces south (north below the equator), or the Moon when it is up
   (function () {

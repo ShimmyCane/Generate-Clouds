@@ -1,9 +1,11 @@
 # Generate Clouds — todo
 
 ## Added in 0.10.0: the night-sky page, to confirm on a real phone (tested with made-up sensor readings only)
+
+- [ ] The night page now runs the full sky engine: is it smooth and steady while pointing (no jitter or lag), and does the phone stay cool? ("Light" picture quality in ⚙️ on the cloud page also lightens its star picture.)
+- [ ] Are the stars the right brightness, moonlit and moonless?
 - [ ] iPhone: the permission question appears on "Point my phone"; the sky follows; a known star or the Moon sits where it should. Try starting with the phone already pointing up, and turning to landscape.
 - [ ] Android: the same. Note how far off the compass is before lining it up by dragging.
-- [ ] Is the movement smooth and steady, or does it jitter or lag?
 - [ ] Readable outdoors at night; is the red light dim enough?
 - [ ] "City" hides the Milky Way almost entirely; do the three darkness choices match what you see?
 

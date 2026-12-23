@@ -1,6 +1,6 @@
 # The night-sky page (0.10.0): data, frames, pointing
 
-`sky.html` shows the sky of a place and moment on a cloudless night, and follows the phone as it is pointed. It is separate from the cloud page: no weather, no network, its own drawing.
+`sky.html` shows the sky of a place and moment on a cloudless night, and follows the phone as it is pointed. It is its own page, with no weather and no network, but the picture is the cloud page's engine.
 
 ## Data
 
@@ -13,12 +13,23 @@ Sun, Moon and planets are the cloud page's own code (`js/sun.js`, `js/moon.js`, 
 
 `GC.declination` was compared with pygeomag at 11 places: no difference at 0.001°.
 
+## The picture
+
+A first version had its own small renderer (a gradient and point stars). It looked like a different app. Now `js/skyview/scene.js` drives the cloud page's engine:
+
+- Clear air (`GC.Sky.build` with a made clear-weather hour), clouds off.
+- The camera: `Renderer.look` holds the right, up and forward axes, from the phone's sensors or the drag.
+- Stars: a 4096 x 2048 picture in right ascension and declination (2048 on Light quality), dots widened by 1 / cos(dec) so they stay round in the sky. The shader turns each view direction into those coordinates.
+- Brightness is a **fitted look**, not photometry: after exposure the brightest stars are near white and magnitude 6 is faint. It is stored as its square root (8-bit texture) and divided by the exposure in the shader, so bright stars stay bright when the exposure moves. Moonlight dims them by exp(-0.14 per magnitude lost).
+- Ground: the height map the cloud page saved for the place, or made-up rolling land with the real coast.
+- Still view: the engine's sharp pass runs, and again every 10 s as the sky turns.
+
 ## Frames
 
 - Stars are J2000 vectors. One matrix per frame: precession (IAU 1976), then sidereal time and latitude, giving east, north, up. Precession is about 0.35° by 2026; checked against the hand figure (RA +0.346°, Dec +0.150° at the equinox point).
 - The cloud page does not apply precession, so its stars sit 0.15° to 0.36° from these.
 - Not applied: refraction (0.5° at the horizon), nutation, proper motion.
-- The view is stereographic, so a wide view does not stretch at the edges.
+- The view is the engine's flat (perspective) picture, so it stretches a little at the edges when zoomed far out; zoom is held to 20° to 105° from bottom to top.
 
 ## Pointing
 
