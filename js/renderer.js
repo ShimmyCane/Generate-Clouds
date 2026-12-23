@@ -1,7 +1,10 @@
 /* Generate Clouds — the renderer.
    A full-screen quad runs the sky shader (js/shader.js). The same shader draws the
    live view, a still at any size, and a 360° panorama (in tiles, so a big picture
-   never needs one big draw). */
+   never needs one big draw).
+   Two builds of the shader: a light one (GC.FRAG_QUICK), ready almost at once, and the full one, built in the background
+   and swapped in when ready. Frames are never queued: while the graphics card is busy, no new one is asked for.
+   A sharp picture is made out of sight, a band at a time, and then dissolved in over the one on screen. */
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
@@ -13,9 +16,12 @@
   };
   var EXPORT_Q = { steps: 200, lsteps: 7, tsteps: 150, tgrow: 0.05 };
   var FINE_Q = { steps: 320, lsteps: 8, tsteps: 170, tgrow: 0.045 }, STRIPS = 12, FINE_PIXELS = 2600000;
-  var renderer, scene, camera, mat, canvas, U;
+  var G = GC.GL, gpu, canvas, U, quick, full, mixer, sharp = null, under = null, fence = null, drawnAt = 0, lost = false;
+  var MIN_SCALE = 0.2, SCALE_KEY = 'gc.scale';
   R.cam = { yaw: 0, pitch: 15, fov: 70, alt: 0.002, x: 0, z: 0 };     // x east, z south, km from the chosen place
-  R.scale = 0.5; R.ok = false; R.frames = 0; R.busy = false;
+  R.scale = GC.clamp(+GC.store.get(SCALE_KEY, 0.5) || 0.5, MIN_SCALE, 1); R.ok = false; R.frames = 0; R.busy = false;
+  R.front = null; R.holdQuick = false;            // the clouds' moving edge [x, z, km], and drawing with the light shader while they move in
+  R.full = false; R.frameMs = 0;                    // the full shader is in use; how long the last frame took the graphics card (0 = not known)
 
   function noiseTexture() {
     var n = 256, g = new Uint8Array(n * n), data = new Uint8Array(n * n * 4), s = 1234567;
@@ -25,42 +31,37 @@
       data[o] = g[((y + 17) & 255) * n + ((x + 37) & 255)];    // red = green shifted by (37,17)
       data[o + 1] = g[y * n + x]; data[o + 2] = 0; data[o + 3] = 255;
     }
-    var t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
-    return t;
+    return G.data(data, n, n, { linear: true, repeat: true });
   }
 
   R.init = function (cv) {
     canvas = cv;
-    try {
-      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-    } catch (e) { GC.logError('3-D could not start: ' + e.message); return false; }
-    renderer.setPixelRatio(1);
-    scene = new THREE.Scene(); camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    function v3() { return { value: new THREE.Vector3() }; } function v4() { return { value: new THREE.Vector4() }; }
+    try { gpu = G.create(canvas); } catch (e) { gpu = null; GC.logError('3-D could not start: ' + e.message); }
+    if (!gpu) return false;
+    R.parallel = gpu.parallel;                                    // this card can build a shader without stopping the page
+    function v3() { return { value: new G.Vector3() }; } function v4() { return { value: new G.Vector4() }; }
     U = {
-      uNoise: { value: noiseTexture() }, uProj: { value: 0 }, uTile: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uNoise: { value: noiseTexture() }, uProj: { value: 0 }, uTile: { value: new G.Vector4(0, 0, 1, 1) },
       uCamR: v3(), uCamU: v3(), uCamF: v3(), uTanFov: { value: 0.7 }, uAspect: { value: 1 }, uAlt: { value: 0.002 },
       uSunDir: v3(), uSunR: v3(), uSunI: { value: GC.Atmo.SUN_I }, uSun0: v3(), uSun1: v3(), uSunC: v3(), uAmbTop: v3(), uAmbBot: v3(),
       uHaze: { value: 1 }, uHazeTint: v3(), uFogK: v3(),
-      uL0a: v4(), uL0b: v4(), uL0w: v4(), uL1a: v4(), uL1b: v4(), uL1w: v4(), uC: v4(), uCw: v4(),
-      uSeed: v3(), uEvolve: { value: 0 }, uEvol: v3(), uDev: { value: new THREE.Vector2() }, uExposure: { value: 1 }, uNight: { value: 0 }, uRain: { value: 0 },
+      uFront: v4(), uL0a: v4(), uL0b: v4(), uL0w: v4(), uL1a: v4(), uL1b: v4(), uL1w: v4(), uC: v4(), uCw: v4(),
+      uSeed: v3(), uEvolve: { value: 0 }, uEvol: v3(), uDev: { value: new G.Vector2() }, uExposure: { value: 1 }, uNight: { value: 0 }, uRain: { value: 0 },
       uGain: { value: 0.32 },
       uSteps: { value: 44 }, uLSteps: { value: 4 }, uMS: v3(), uPix: { value: 0.002 }, uFar: { value: 260 }, uFineK: { value: 0.5 },
-      uTerrain: { value: null }, uLean: { value: 1 }, uRegion: { value: null }, uCamXZ: { value: new THREE.Vector2() }, uSkyZen: v3(), uSkyHor: v3(),
-      uTerr: v4(), uCity: { value: new THREE.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new THREE.Vector2(0, 1) },
+      uTerrain: { value: null }, uLean: { value: 1 }, uRegion: { value: null }, uCamXZ: { value: new G.Vector2() }, uSkyZen: v3(), uSkyHor: v3(),
+      uTerr: v4(), uCity: { value: new G.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new G.Vector2(0, 1) },
       uCmix: { value: 0 }, uRag: { value: 0 }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
       uStars: { value: null }, uStarsOn: { value: 0 }, uSat: { value: null }, uSatW: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
-      uWindRefL: { value: new THREE.Vector2() }, uWindRefM: { value: new THREE.Vector2() }, uWindRefH: { value: new THREE.Vector2() }
+      uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() }
     };
-    GC.Phenomena.makeUniforms(U, THREE);       // each phenomenon's own uniforms and textures (js/phenomena/*.js)
+    GC.Phenomena.makeUniforms(U, G);           // each phenomenon's own uniforms and textures (js/phenomena/*.js)
     U.uStars.value = blank(); U.uSat.value = blank(); U.uOsm.value = blank(); U.uWindL.value = blank(); U.uWindM.value = blank(); U.uWindH.value = blank();
-    mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: GC.VERT, fragmentShader: GC.FRAG, depthTest: false, depthWrite: false });
-    scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
-    canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); R.ok = false; GC.logError('The 3-D view was lost (graphics memory). Reload the page.'); });
-    R.setTerrain(GC.Terrain); R.setTerrainFine(null); R.setRegion(null); R.setRegion2(null); R.setWorld(window.GC_WORLD);
+    quick = gpu.program(GC.VERT, GC.FRAG_QUICK);
+    canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; R.ok = false; GC.logError('The 3-D view was lost (graphics memory). Reload the page.'); if (R.onLost) R.onLost(); });
+    R.setTerrain(GC.Terrain); R.setTerrainFine(null); R.setRegion(null); R.setRegion2(null); R.setWorld(null);      // the Earth picture follows (js/app.js)
     R.ok = true;
     R.setQuality(GC.settings.quality);
     return true;
@@ -71,19 +72,18 @@
   R.terrMax = 0.3; R.clock = 0; R.city = 0; R.regionOn = 0; R.feature = null;
   R.setTerrain = function (Tn) {
     if (terrTex) terrTex.dispose();
-    terrTex = new THREE.DataTexture(Tn.tex, Tn.T, Tn.T, THREE.RGBAFormat, THREE.HalfFloatType);
-    terrTex.wrapS = terrTex.wrapT = THREE.ClampToEdgeWrapping; terrTex.minFilter = terrTex.magFilter = THREE.LinearFilter; terrTex.generateMipmaps = false; terrTex.needsUpdate = true;
+    terrTex = G.data(Tn.tex, Tn.T, Tn.T, { half: true, linear: true });
     U.uTerrain.value = terrTex; R.terrMax = Tn.max * R.exag; R.terrSpan = Tn.SPAN;
   };
   // The fine ground map around the place (about 11 km across), or null for none.
   R.cloudsOn = 1; R.fineSpan = 0; R.exag = 1; R.worldOn = 0; R.region2On = 0; R.place = { lat: 0, lon: 0 };
-  function blank() { var t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; return t; }
+  var black = null;                                  // one black dot stands in for every picture not there yet (never disposed)
+  function blank() { return black || (black = G.data(new Uint8Array([0, 0, 0, 255]), 1, 1)); }
   var fineTex = null;
   R.setTerrainFine = function (Tn) {
     if (fineTex) { fineTex.dispose(); fineTex = null; }
     if (!Tn || !Tn.fineTex) { U.uTerrainF.value = blank(); R.fineSpan = 0; return; }
-    fineTex = new THREE.DataTexture(Tn.fineTex, Tn.T, Tn.T, THREE.RGBAFormat, THREE.HalfFloatType);
-    fineTex.wrapS = fineTex.wrapT = THREE.ClampToEdgeWrapping; fineTex.minFilter = fineTex.magFilter = THREE.LinearFilter; fineTex.generateMipmaps = false; fineTex.needsUpdate = true;
+    fineTex = G.data(Tn.fineTex, Tn.T, Tn.T, { half: true, linear: true });
     U.uTerrainF.value = fineTex; R.fineSpan = Tn.fineSpan; R.terrMax = Math.max(R.terrMax, Tn.fineMax * R.exag);
   };
   // The whole Earth picture (a data address, so it also works from a file).
@@ -93,32 +93,29 @@
     if (!uri) return;
     var img = new Image();
     img.onload = function () {
-      worldTex = new THREE.Texture(img);
-      worldTex.wrapS = THREE.RepeatWrapping; worldTex.wrapT = THREE.ClampToEdgeWrapping;
-      worldTex.minFilter = worldTex.magFilter = THREE.LinearFilter; worldTex.generateMipmaps = false; worldTex.needsUpdate = true;
+      worldTex = G.image(img, { wrap: true });
       U.uWorld.value = worldTex; R.worldOn = 1; if (R.onWorld) R.onWorld();
     };
     img.onerror = function () { GC.logError('The world map picture could not be decoded. The far ground is plain.'); };
     img.src = uri;
   };
   // The region: 5 x 5 cloud cover (low, mid, high) around the place, or null for none.
-  R.setRegion = function (cells) {
-    var n = 5, data = new Uint8Array(n * n * 4);
+  function coverTex(cells, n) {
+    var data = new Uint8Array(n * n * 4);
     for (var i = 0; i < n * n; i++) { var c = cells ? cells[i] : [0, 0, 0]; data[i * 4] = Math.round(c[0] * 255); data[i * 4 + 1] = Math.round(c[1] * 255); data[i * 4 + 2] = Math.round(c[2] * 255); data[i * 4 + 3] = 255; }
+    return G.data(data, n, n, { linear: true });
+  }
+  R.setRegion = function (cells) {
     if (regTex) regTex.dispose();
-    regTex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-    regTex.wrapS = regTex.wrapT = THREE.ClampToEdgeWrapping; regTex.minFilter = regTex.magFilter = THREE.LinearFilter; regTex.generateMipmaps = false; regTex.needsUpdate = true;
+    regTex = coverTex(cells, 5);
     U.uRegion.value = regTex; R.regionOn = cells ? 1 : 0;
   };
 
   // The wide region: 9 x 9 cloud cover, 250 km apart (2000 km across), or null.
   var reg2Tex = null;
   R.setRegion2 = function (cells) {
-    var n = 9, data = new Uint8Array(n * n * 4);
-    for (var i = 0; i < n * n; i++) { var c = cells ? cells[i] : [0, 0, 0]; data[i * 4] = Math.round(c[0] * 255); data[i * 4 + 1] = Math.round(c[1] * 255); data[i * 4 + 2] = Math.round(c[2] * 255); data[i * 4 + 3] = 255; }
     if (reg2Tex) reg2Tex.dispose();
-    reg2Tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-    reg2Tex.wrapS = reg2Tex.wrapT = THREE.ClampToEdgeWrapping; reg2Tex.minFilter = reg2Tex.magFilter = THREE.LinearFilter; reg2Tex.generateMipmaps = false; reg2Tex.needsUpdate = true;
+    reg2Tex = coverTex(cells, 9);
     U.uRegion2.value = reg2Tex; R.region2On = cells ? 1 : 0;
   };
 
@@ -126,18 +123,14 @@
   var starsTex = null;
   R.setStars = function (cv) {
     if (starsTex) starsTex.dispose();
-    starsTex = new THREE.Texture(cv);
-    starsTex.wrapS = THREE.RepeatWrapping; starsTex.wrapT = THREE.ClampToEdgeWrapping;
-    starsTex.minFilter = starsTex.magFilter = THREE.LinearFilter; starsTex.generateMipmaps = false; starsTex.needsUpdate = true;
+    starsTex = G.image(cv, { wrap: true });
     U.uStars.value = starsTex; R.starsOn = 1;
   };
   // The satellite cloud cover of the whole Earth (js/weather.js): 720 x 360, north at the top, red = cover.
   var satTex = null;
   R.setSat = function (cv) {
     if (satTex) satTex.dispose();
-    satTex = new THREE.Texture(cv);
-    satTex.wrapS = THREE.RepeatWrapping; satTex.wrapT = THREE.ClampToEdgeWrapping;
-    satTex.minFilter = satTex.magFilter = THREE.LinearFilter; satTex.generateMipmaps = false; satTex.needsUpdate = true;
+    satTex = G.image(cv, { wrap: true });
     U.uSat.value = satTex; R.satOn = 1;
     if (R.onWorld) R.onWorld();
   };
@@ -145,8 +138,7 @@
   var osmTex = null;
   R.setOsm = function (data, T) {
     if (osmTex) osmTex.dispose();
-    osmTex = new THREE.DataTexture(data, T, T, THREE.RGBAFormat);
-    osmTex.wrapS = osmTex.wrapT = THREE.ClampToEdgeWrapping; osmTex.minFilter = osmTex.magFilter = THREE.LinearFilter; osmTex.generateMipmaps = false; osmTex.needsUpdate = true;
+    osmTex = G.data(data, T, T, { linear: true });
     U.uOsm.value = osmTex; R.osmOn = 1;
     if (R.onWorld) R.onWorld();
   };
@@ -195,8 +187,7 @@
       if (!f) { U[keys[k]].value = blank(); continue; }
       var NX = GC.Weather.WIND_NX, NY = GC.Weather.WIND_NY, arr = f[lv[k]], data = new Uint16Array(NX * NY * 4);
       for (var n = 0; n < NX * NY; n++) { data[n * 4] = toHalfWord(arr[2 * n]); data[n * 4 + 1] = toHalfWord(arr[2 * n + 1]); data[n * 4 + 2] = 0; data[n * 4 + 3] = toHalfWord(1); }
-      var t = new THREE.DataTexture(data, NX, NY, THREE.RGBAFormat, THREE.HalfFloatType);
-      t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true;
+      var t = G.data(data, NX, NY, { half: true, linear: true });
       windTex[k] = t; U[keys[k]].value = t;
       var r = place ? sampleNodes(arr, place.lat, place.lon) : [0, 0];
       U[refs[k]].value.set(r[0], r[1]);
@@ -207,26 +198,57 @@
   R.setQuality = function (q) {
     R.q = QUALITY[q] || QUALITY.med;
     R.scale = Math.min(R.scale, R.q.maxScale);
-    if (R.scale < 0.25) R.scale = 0.25;
+    if (R.scale < MIN_SCALE) R.scale = MIN_SCALE;
     R.resize();
   };
+  function size(w, h) { w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h)); if (canvas.width !== w) canvas.width = w; if (canvas.height !== h) canvas.height = h; }
   R.resize = function () {
-    if (!renderer) return;
-    var w = Math.max(2, Math.round(canvas.clientWidth * R.scale)), h = Math.max(2, Math.round(canvas.clientHeight * R.scale));
-    renderer.setSize(w, h, false);
+    if (!gpu) return;
+    size(canvas.clientWidth * R.scale, canvas.clientHeight * R.scale);
   };
-  // Keep the time lapse smooth: fewer pixels when frames are slow, more when there is room.
+  // Fewer pixels when frames are slow, more when there is room. ms: how long a frame takes the graphics card.
+  // Aims at about 30 frames a second; a slow device keeps the size it found for the next visit.
   R.adapt = function (ms) {
     var s = R.scale;
-    if (ms > 55 && s > 0.25) s = Math.max(0.25, s * 0.82);
-    else if (ms < 22 && s < R.q.maxScale) s = Math.min(R.q.maxScale, s * 1.12);
-    if (s !== R.scale) { R.scale = s; R.resize(); }
+    if (ms > 45 && s > MIN_SCALE) s = Math.max(MIN_SCALE, s * Math.max(0.6, Math.sqrt(33 / ms)));
+    else if (ms < 24 && s < R.q.maxScale) s = Math.min(R.q.maxScale, s * 1.1);
+    if (s !== R.scale) { R.scale = s; R.resize(); GC.store.set(SCALE_KEY, Math.round(s * 100) / 100); }
   };
+
+  // ---------- the two shaders, and the card's pace ----------
+  function startFull() {
+    if (full || !gpu || lost) return;
+    full = gpu.program(GC.VERT, GC.FRAG);
+  }
+  function useFull(wait) {                          // true once the full shader can be drawn with
+    if (R.full) return true;
+    startFull();
+    if (!full || (!wait && !full.ready())) return false;
+    if (!full.finish()) { if (!full.told) { full.told = true; GC.logError('The full sky picture could not be built; the simple one stays. ' + full.failed); } return false; }
+    R.full = true; if (R.onWorld) R.onWorld();
+    return true;
+  }
+  // Called once a frame. The full shader is started after the first simple picture, so that one is not held up.
+  // quiet: the page has been left alone. A device that cannot build in the background stops while it builds, so it waits for that.
+  R.poll = function (quiet) {
+    if (R.full || !gpu || R.busy || lost) return;
+    if (!full) { if (R.frames > 0 && ++R.after > 2) startFull(); return; }
+    if (gpu.parallel || quiet) useFull(false);
+  };
+  R.after = 0;
+  // Is the card still drawing the last frame? When it has finished, the time it took is noted.
+  R.gpuBusy = function () {
+    if (!fence) return false;
+    if (!fence.done()) return true;
+    fence = null; R.frameMs = performance.now() - drawnAt;
+    return false;
+  };
+  function mark() { fence = gpu.fence(); drawnAt = performance.now(); }
 
   function setCam() {
     var y = GC.rad(R.cam.yaw + (R.shakeYaw || 0)), p = GC.rad(R.cam.pitch + (R.shakePitch || 0));         // the shake of near thunder (js/phenomena/lightning.js), degrees
-    var f = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
-    var r = new THREE.Vector3(Math.cos(y), 0, Math.sin(y));
+    var f = new G.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
+    var r = new G.Vector3(Math.cos(y), 0, Math.sin(y));
     U.uCamF.value.copy(f); U.uCamR.value.copy(r); U.uCamU.value.crossVectors(r, f);
     U.uTanFov.value = Math.tan(GC.rad(R.cam.fov) / 2); U.uAlt.value = R.cam.alt;
     U.uFar.value = 260 + 14 * R.cam.alt;
@@ -247,6 +269,7 @@
     U.uWindOn.value = R.windOn ? (R.windW || 0) : 0; U.uWindT.value = R.windT || 0;
     U.uClock.value = performance.now() / 1000;      // wall-clock seconds: the stars twinkle in any view
     U.uSea.value.set(F.sea[0], R.clock, F.sea[1], F.sea[2]);
+    if (R.front) U.uFront.value.set(R.front[0], R.front[1], R.front[2], 1); else U.uFront.value.set(0, 0, 0, 0);
     U.uLean.value = Math.cos(F.sea[1] - GC.rad(R.cam.yaw));          // rain leans to the side the wind blows toward, as seen from where you look
     // regional data is used unless the cover was set by hand; far-away variety always
     U.uReg.value.set(F.regionMix * R.regionOn, 250, 1, 0);
@@ -259,51 +282,93 @@
     else U.uFeat.value.set(0, 0, 0, 0);
   };
 
-  R.render = function () {
-    if (!R.ok || R.busy) return;
+  // The settings of one ordinary frame, for whichever shader is in use.
+  function frameUniforms() {
     setCam();
     U.uProj.value = 0; U.uTile.value.set(0, 0, 1, 1);
     U.uAspect.value = canvas.clientWidth / Math.max(canvas.clientHeight, 1);
-    U.uSteps.value = R.q.steps; U.uLSteps.value = R.q.lsteps;
-    U.uPix.value = 2 * U.uTanFov.value / Math.max(renderer.domElement.height, 1); U.uFineK.value = 0.5;
+    var f = R.full && !R.holdQuick;
+    U.uSteps.value = f ? R.q.steps : 48; U.uLSteps.value = f ? R.q.lsteps : 2;
+    U.uPix.value = 2 * U.uTanFov.value / Math.max(canvas.height, 1); U.uFineK.value = f ? 0.5 : 1;
     U.uTSteps.value = R.q.tsteps; U.uTGrow.value = R.q.tgrow;
-    renderer.setRenderTarget(null);
-    renderer.render(scene, camera);
-    R.frames++;
-  };
-
-  // Sharpen a still view: full sharpness and many more steps, drawn one strip per frame
-  // so the page stays responsive. Any change to the view stops it.
-  R.fine = 0;                                      // 0 = off, 1..STRIPS = strips drawn so far
-  R.fineStart = function () {
-    if (!R.ok || R.busy) return false;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth * dpr, h = canvas.clientHeight * dpr;
-    var k = Math.min(1, Math.sqrt(FINE_PIXELS / (w * h)));
-    renderer.setSize(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k)), false);
-    R.render();                                    // a quick full frame first, so nothing flashes
-    R.fine = 0; R.fineOn = true;
+  }
+  // Returns false when the shader is still being built, so that the caller asks again.
+  R.render = function () {
+    if (!R.ok || R.busy) return true;
+    var prog = R.full && !R.holdQuick ? full : quick;
+    if (!prog.ready()) return false;
+    if (!prog.finish()) { if (!prog.told) { prog.told = true; GC.logError('The sky could not be drawn: ' + prog.failed); } return true; }
+    frameUniforms();
+    gpu.bind(null); gpu.draw(prog, U);
+    mark(); R.frames++;
     return true;
   };
+
+  // Sharpen the view: full sharpness and many more steps. It is drawn out of sight a band at a time, so the page stays
+  // responsive, and then dissolved in over the picture on screen. Any change to the view stops it. The bands get thinner
+  // when the card takes long over one, thicker when it is quick, and a slow card is given fewer pixels to begin with.
+  var row = 0, rows = 0;
+  function mixed(from, to, k) {
+    gpu.bind(null);
+    if (mixer.finish()) gpu.draw(mixer, { uFrom: { value: from }, uTo: { value: to }, uK: { value: k } });
+  }
+  R.fineStart = function () {
+    if (!R.ok || R.busy || !R.full || lost) return false;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth * dpr, h = canvas.clientHeight * dpr;
+    var k = Math.min(1, Math.sqrt(FINE_PIXELS / (w * h)));
+    var est = (R.frameMs || 30) * (w * k * h * k) / Math.max(canvas.width * canvas.height, 1) * 2.5;     // ms for the whole sharp picture, roughly
+    if (est > 6000) { k *= Math.sqrt(6000 / est); est = 6000; }
+    if (!mixer) mixer = gpu.program('varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position, 0.0, 1.0); }',
+      'precision highp float; varying vec2 vUv; uniform sampler2D uFrom; uniform sampler2D uTo; uniform float uK; void main() { gl_FragColor = mix(texture2D(uFrom, vUv), texture2D(uTo, vUv), uK); }');
+    R.fineStop(true);
+    under = gpu.grab();                            // the picture on screen now
+    size(w * k, h * k);
+    mixed(under, under, 0);                        // stretched to the new size, so nothing flashes while the bands are drawn
+    if (!sharp || sharp.w !== canvas.width || sharp.h !== canvas.height) { if (sharp) sharp.dispose(); sharp = gpu.target(canvas.width, canvas.height); }
+    row = 0; rows = canvas.height / GC.clamp(est / 40, STRIPS, 96); R.fineOn = true;
+    return true;
+  };
+  // Draws the next band. Returns true when the sharp picture is complete (R.fade then brings it in).
   R.fineStep = function () {
-    if (!R.fineOn || R.fine >= STRIPS) return true;
-    var W = renderer.domElement.width, H = renderer.domElement.height, y0 = Math.floor(H * R.fine / STRIPS), y1 = Math.floor(H * (R.fine + 1) / STRIPS);
+    if (!R.fineOn) return false;
+    var H = canvas.height, gl = gpu.gl;
+    if (row >= H) return true;
+    if (row > 0 && R.frameMs) rows *= GC.clamp(40 / R.frameMs, 0.4, 1.6);     // aim at about 40 ms a band
+    rows = GC.clamp(rows, 1, H / STRIPS);
+    var n = Math.min(Math.max(1, Math.round(rows)), H - row);
+    frameUniforms();
     U.uSteps.value = FINE_Q.steps; U.uLSteps.value = FINE_Q.lsteps; U.uFineK.value = 0.2;
     U.uTSteps.value = FINE_Q.tsteps; U.uTGrow.value = FINE_Q.tgrow;
-    renderer.setScissorTest(true); renderer.setScissor(0, H - y1, W, y1 - y0);
-    renderer.render(scene, camera);
-    renderer.setScissorTest(false);
-    R.fine++;
-    return R.fine >= STRIPS;
+    gpu.bind(sharp);
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(0, H - row - n, canvas.width, n);
+    gpu.draw(full, U);
+    gl.disable(gl.SCISSOR_TEST);
+    gpu.bind(null);
+    mark(); row += n;
+    return row >= H;
   };
-  R.fineStop = function () { if (!R.fineOn) return; R.fineOn = false; R.fine = 0; R.resize(); };
-  R.fineProgress = function () { return R.fineOn ? R.fine / STRIPS : 0; };
+  // k from 0 to 1: how far the new picture has come in over the old one.
+  R.fade = function (k) {
+    if (!R.fineOn) return;
+    mixed(under, sharp.tex, k);
+    if (k >= 1) { R.fineOn = false; row = 0; under.dispose(); under = null; }
+  };
+  // Give the sharp pass up (keep: the canvas stays at its size).
+  R.fineStop = function (keep) {
+    if (!R.fineOn) return;
+    R.fineOn = false; row = 0;
+    if (under) { under.dispose(); under = null; }
+    if (!keep) R.resize();
+  };
+  R.fineProgress = function () { return R.fineOn ? Math.min(1, row / canvas.height) : 0; };
 
   // Draw the picture in tiles into a 2-D canvas. proj 0 = current view, 1 = 360° panorama.
   function renderTiles(W, H, proj, onProgress) {
     var TILE = 512, out = document.createElement('canvas'); out.width = W; out.height = H;
     var ctx = out.getContext('2d');
     if (!ctx) return Promise.reject(new Error('This device cannot make a picture that large.'));
-    var rt = new THREE.WebGLRenderTarget(TILE, TILE, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    if (!useFull(true)) return Promise.reject(new Error('The full sky picture could not be built on this device.'));
+    var rt = gpu.target(TILE, TILE);
     var buf = new Uint8Array(TILE * TILE * 4), tiles = [];
     for (var ty = 0; ty < H; ty += TILE) for (var tx = 0; tx < W; tx += TILE) tiles.push([tx, ty]);
     setCam();
@@ -312,7 +377,7 @@
     U.uTSteps.value = EXPORT_Q.tsteps; U.uTGrow.value = EXPORT_Q.tgrow;
     R.busy = true;
     var i = 0;
-    function done() { R.busy = false; rt.dispose(); renderer.setRenderTarget(null); }
+    function done() { R.busy = false; rt.dispose(); gpu.bind(null); }
     return new Promise(function (resolve, reject) {
       function next() {
         try {
@@ -320,8 +385,8 @@
           var tx = tiles[i][0], ty = tiles[i][1], tw = Math.min(TILE, W - tx), th = Math.min(TILE, H - ty);
           // ty counts from the bottom of the picture (WebGL rows run upward).
           U.uTile.value.set(tx / W, ty / H, TILE / W, TILE / H);
-          renderer.setRenderTarget(rt); renderer.render(scene, camera);
-          renderer.readRenderTargetPixels(rt, 0, 0, TILE, TILE, buf);
+          gpu.bind(rt); gpu.draw(full, U);
+          gpu.read(TILE, TILE, buf);
           var img = ctx.createImageData(tw, th);
           for (var y = 0; y < th; y++) {
             var src = y * TILE * 4, dst = (th - 1 - y) * tw * 4;

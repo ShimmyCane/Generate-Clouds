@@ -9,13 +9,12 @@
   GC.Phenomena.register({
     id: 'rainbow', name: 'Rainbow',
     uniforms: { uBow: 'float', uBowV: 'float', uBowTex: 'sampler2D' },       // bow vividness; which drop-size row (0..1); the simulated profiles
-    init: function (U, THREE) {
+    init: function (U, G) {
       var B = GC.BOW, t;
-      if (!B) { t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat); t.needsUpdate = true; U.uBowTex.value = t; U.uBowV.value = 0.5; return; }
+      if (!B) { U.uBowTex.value = G.data(new Uint8Array([0, 0, 0, 255]), 1, 1); U.uBowV.value = 0.5; return; }
       var raw = atob(B.b64), data = new Uint8Array(B.w * B.h * 4);
       for (var i = 0; i < B.w * B.h; i++) { data[i * 4] = raw.charCodeAt(i * 3); data[i * 4 + 1] = raw.charCodeAt(i * 3 + 1); data[i * 4 + 2] = raw.charCodeAt(i * 3 + 2); data[i * 4 + 3] = 255; }
-      t = new THREE.DataTexture(data, B.w, B.h, THREE.RGBAFormat);
-      t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
+      t = G.data(data, B.w, B.h, { linear: true });
       U.uBowTex.value = t; U.uBowV.value = 0.5;
     },
     glsl: {

@@ -5,8 +5,8 @@
   var GC = window.GC, $ = GC.$, R = GC.Renderer, W = GC.Weather;
   var S = {
     place: GC.PLACES[0], when: { now: true }, data: null, preset: null, ov: {}, model: null, frame: null,
-    simT: 0, playing: false, autoLeft: 0, loops: 0, dirty: true, flash: 0, clock: 0, spot: null, pendingCam: null,
-    seq: 0, shownFor: -1, wantFetch: false, wantNow: true, ready: null, loadingKey: '', loadingJob: null, lastAct: 0,
+    simT: 0, playing: false, drift: false, arrive: null, soft: false, restAt: 0, loops: 0, dirty: true, flash: 0, clock: 0, spot: null, pendingCam: null,
+    drawnAt: 0, seq: 0, shownFor: -1, wantFetch: false, wantNow: true, ready: null, loadingKey: '', loadingJob: null, lastAct: 0,
     thunder: null, wideKey: '', nav: 'look', zone: '', regKey: '', starKey: '', satDone: false, satBusy: false, satRetry: 0, moveTimer: 0, pick: null
   };
   GC.state = S;
@@ -30,7 +30,7 @@
   var SPAN_LABELS = ['15 s', '1 min', '15 min', '1 h', '2 h', '8 h', '24 h'], PLAY_LABELS = ['15 s', '1 min', '2 min', '3 min', '4 min', '5 min'];
   function spanSec() { return +GC.settings.span || 60; }
   function playSec() { return +GC.settings.play || 60; }
-  function rate() { return spanSec() / playSec(); }                         // sky seconds per real second
+  function rate() { return S.drift ? 1 : spanSec() / playSec(); }           // sky seconds per real second (left alone, the sky moves at real speed)
   function rateText(r) {
     if (Math.abs(r - 1) < 1e-6) return '1× · real time';
     if (r < 1) return (Math.round(r * 100) / 100) + '× · ' + (Math.abs(r - 0.5) < 1e-6 ? 'half time' : (1 / r).toFixed(1) + ' times slower');
@@ -79,20 +79,90 @@
     });
     syncAdjust();
     var label = (S.preset ? 'Atlas: ' + S.preset.name + ' · ' : '') + placeLabel() + ' · ' + S.data.localStr.replace('T', ' ');
-    GC.Notes.setContext({ item: (S.preset ? S.preset.id + '@' : '') + S.place.lat.toFixed(2) + ',' + S.place.lon.toFixed(2) + '@' + S.data.localStr, label: label });
+    S.noteCtx = { item: (S.preset ? S.preset.id + '@' : '') + S.place.lat.toFixed(2) + ',' + S.place.lon.toFixed(2) + '@' + S.data.localStr, label: label };
+    if (GC.Notes) GC.Notes.setContext(S.noteCtx);
     S.regKey = ''; S.starKey = ''; S.dirty = true;
   }
   function restart(autoplay) {
+    endArrive(true);
     S.simT = 0; S.loops = 0;
-    S.autoLeft = (autoplay && +GC.settings.autoplay) ? 2 : 0;
-    S.playWait = S.autoLeft > 0;                         // the first picture is drawn sharp, then the time lapse starts 2 s after the last touch
-    S.lastAct = performance.now();
-    setPlaying(false); S.autoLeft = S.playWait ? 2 : 0;
+    setPlaying(false);
+    S.playWait = !!(autoplay && +GC.settings.autoplay);  // left alone for IDLE_MS, the sky starts to move
+    S.lastAct = S.restAt = performance.now();
     S.dirty = true;
   }
   function setPlaying(on) {
-    if (on) GC.Audio.unlock();
-    S.playing = on; $('play').classList.toggle('playing', on); if (!on) S.autoLeft = 0; S.dirty = true;
+    if (on) { GC.Audio.unlock(); if (S.simT >= spanSec()) S.simT %= spanSec(); }
+    S.drift = false; S.playing = on; $('play').classList.toggle('playing', on); S.dirty = true;
+  }
+  function startDrift() { S.drift = S.playing = true; $('play').classList.add('playing'); passEnd = performance.now(); }     // on from here at real speed
+  // Stop the clock while something is saved; returns what starts it again.
+  function hold() {
+    var was = S.playing, drifting = S.drift;
+    setPlaying(false);
+    return function () { if (!was) return; if (drifting) { startDrift(); S.dirty = true; } else setPlaying(true); };
+  }
+
+  // ---------- how the page opens ----------
+  // The place's name; the sun; the clouds moving in from upwind; then rain, snow, fog and the other effects (the full
+  // shader, dissolved in). Then the picture rests, and if nothing is done for IDLE_MS the sky moves on at real speed.
+  var IDLE_MS = 30000, SUN_MS = 900, ARRIVE_MS = 6000, FADE_MS = 1400;
+  function startArrive(wait, fromStart) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var w = S.model.hourAt(S.simT).summary, to = GC.rad((w.windD || 270) + 180);      // the way the low clouds drift: x east, z south
+    S.arrive = { t0: 0, k: 0, wait: wait, fromStart: fromStart, x: Math.sin(to), z: -Math.cos(to) };
+    R.holdQuick = fromStart;                             // as the page opens: the light shader, so it is smooth and has no effects yet
+  }
+  // One moment of the way in: the clouds start upwind and slide to where they are, behind an edge that sweeps the sky.
+  function arriveFrame(F) {
+    var a = S.arrive, e = 1 - (1 - a.k) * (1 - a.k), D = 12 * (1 - e);
+    F.L0w[0] -= a.x * D; F.L0w[1] -= a.z * D; F.L1w[0] -= a.x * D; F.L1w[1] -= a.z * D; F.Cw[0] -= a.x * D; F.Cw[1] -= a.z * D;
+    if (!a.fromStart) F.precip[1] *= a.k;                // a later arrival uses the full shader: the rain thickens with the clouds
+    R.front = [a.x, a.z, -50 + 190 * Math.pow(a.k, 1.5)];
+  }
+  function arriveStep(now) {
+    var a = S.arrive;
+    a.k = a.t0 ? GC.clamp((now - a.t0 - a.wait) / ARRIVE_MS, 0, 1) : 0;
+    if (now - S.drawnAt >= 30) {
+      if (a.t0) pace();                                  // before drawing: a change of size clears the picture
+      compose();
+      if (R.render()) { if (!a.t0) a.t0 = now; S.drawnAt = now; S.dirty = false; drawFigures(); firstPicture(); }
+      if (now - uiT > 120) { uiT = now; updateUi(); }
+    }
+    if (a.t0 && a.k >= 1) endArrive(false);
+  }
+  // skipped: by a touch or a new sky; otherwise the clouds have arrived and the rest dissolves in.
+  function endArrive(skipped) {
+    if (!S.arrive) return;
+    S.arrive = null; R.front = null; R.holdQuick = false;
+    S.restAt = S.still = performance.now(); S.sharp = false;
+    if (skipped || !R.full) S.dirty = !!skipped; else S.soft = true;
+    hideCard(skipped ? 0 : 1500);
+  }
+  // Something behind the picture changed (new data, a picture loaded, the full shader): bring it in gently where the card is quick enough.
+  function changed() {
+    if (S.arrive) return;                                // each frame of the way in is composed afresh
+    S.sharp = false;
+    if (R.full && !S.playing && passMs < 2500) S.soft = true; else S.dirty = true;
+  }
+  // The place's name, large, while the sky is being drawn.
+  function showCard() {
+    $('cardPlace').textContent = '📍 ' + placeLabel();
+    $('cardWhen').textContent = S.data ? localAt(0).slice(11, 16) + ' local time' : '';
+  }
+  var cardGone = false;
+  function hideCard(after) {
+    if (cardGone) return;
+    cardGone = true;
+    setTimeout(function () { $('card').classList.add('gone'); setTimeout(function () { $('card').hidden = true; }, 900); }, after);
+  }
+  // The first view faces the Sun (or a bright Moon), a little to one side.
+  function faceSun() {
+    var ms = S.data.utcMs, sp = GC.Sun.pos(ms, S.place.lat, S.place.lon), at = sp;
+    if (sp.el < -4) { at = GC.Moon.pos(ms, S.place.lat, S.place.lon); if (!at || at.el < 5) return; }
+    var halfWide = GC.deg(Math.atan(Math.tan(GC.rad(R.cam.fov / 2)) * window.innerWidth / Math.max(window.innerHeight, 1)));
+    R.cam.yaw = (at.az - Math.min(22, halfWide / 2) + 360) % 360;
+    R.cam.pitch = GC.clamp(at.el - 18, 12, 42);
   }
 
   // A loaded timeline (live, saved, sample or atlas) becomes the sky on the page.
@@ -155,6 +225,7 @@
   // The night sky: the bright stars for the hour on screen (redrawn at each hour, as the sky turns).
   function applyStars() {
     if (!S.data) return;
+    if (!GC.Stars) { GC.need('stars').then(function () { S.dirty = true; }, lost); return; }
     var hour = S.data.utcMs + Math.floor(S.simT / 3600) * 3600000, key = S.place.lat.toFixed(2) + ',' + S.place.lon.toFixed(2) + '@' + Math.floor(hour / 3600000);
     if (key === S.starKey) return;
     S.starKey = key; R.setStars(GC.Stars.setSky(S.place, hour));
@@ -177,7 +248,8 @@
   // ---------- the ground and the map colours around the place ----------
   function loadMapColours(place) {
     if (!GC.Terrain.fineSpan) { R.clearOsm(); return; }
-    GC.Osm.load(place, GC.Terrain.fineSpan).then(function (data) {
+    var span = GC.Terrain.fineSpan;
+    GC.need('osm').then(function () { return GC.Osm.load(place, span); }).then(function (data) {
       if (S.place !== place) return;
       if (data) R.setOsm(data, GC.Osm.T); else R.clearOsm();
       S.dirty = true;
@@ -200,7 +272,11 @@
     if (tl.source !== 'live' && tl.note) GC.logError('Weather: ' + tl.note);
     if (now && S.shownFor === S.seq) {
       // a failed fetch never replaces a sky with weather in it by an empty one
-      if (tl.source === 'live' || (now.source === 'sample' && tl.source !== 'sample')) { showData(tl); ground(false); }
+      if (tl.source === 'live' || (now.source === 'sample' && tl.source !== 'sample')) {
+        var was = S.model && S.model.hourAt(S.simT).summary, empty = now.source !== 'live' && was && was.low + was.mid + was.high < 0.1;
+        showData(tl); ground(false);
+        if (empty && R.full && !S.playing) startArrive(0, false); else { S.dirty = false; changed(); }     // live clouds onto an empty sky move in
+      }
       else { setSourcePill(S.data.source, tl.why); $('loadNote').textContent = tl.why + '. ' + S.data.note; }
     } else { freshSky(tl); S.shownFor = S.seq; ground(false); }
   }
@@ -263,6 +339,7 @@
 
   // Start the 24 hours at the atlas sample's sun time, with the same made-up weather each hour.
   function usePreset(p) {
+    if (p.cam.toward === 'sky' && !GC.Stars) { GC.need('stars').then(function () { usePreset(p); }, lost); return; }    // it faces a point among the stars
     dropFetches();
     var ap = p.place || GC.ATLAS_PLACE, moved = !!ap && (S.place.lat !== ap.lat || S.place.lon !== ap.lon);          // p.place: a scene that needs its own ground (fog: a valley, a coast), a well-known city
     if (moved) { S.place = { name: ap.name, region: ap.region, lat: ap.lat, lon: ap.lon, city: !!ap.city }; R.place = S.place; S.data = null; GC.Map.setPlace(S.place); }
@@ -430,7 +507,13 @@
     var y = GC.rad(R.cam.yaw), fx = Math.sin(y), fz = -Math.cos(y), rx = Math.cos(y), rz = Math.sin(y);
     R.cam.x += (fx * dy - rx * dx) * perPx; R.cam.z += (fz * dy - rz * dx) * perPx;
   }
-  function walkBy(dx, dy) { moveBy(dx, dy, 0.003 * (R.cam.fov / 70)); }
+  // The height of a camera standing at a point: never under the ground or the waves (over water, 2 m above the highest crest and above the tide).
+  function floorAt(x, z) {
+    var sea = GC.Terrain.isSea(x, z) && S.frame;
+    return GC.Terrain.ceilAt(x, z) + 0.002 + (sea ? (S.frame.sea[4] || 0) + S.frame.sea[0] * 0.75 : 0);
+  }
+  function walk(dx, dy, perPx) { moveBy(dx, dy, perPx); R.cam.alt = floorAt(R.cam.x, R.cam.z); }     // feet stay on the ground, downhill too
+  function walkBy(dx, dy) { walk(dx, dy, 0.003 * (R.cam.fov / 70)); }
   function panBy(dx, dy) {
     var h = Math.max(document.getElementById('sky').clientHeight, 1);
     moveBy(dx, dy, Math.max(R.cam.alt, 0.3) * 2 * Math.tan(GC.rad(R.cam.fov) / 2) / h);
@@ -658,7 +741,7 @@
   }
 
   // What a note is about, taken at the moment it is saved: place, time, and the elevation marker.
-  GC.Notes.contextNow = function () {
+  function noteContext() {
     if (!S.data) return null;
     var T = GC.Terrain, over = T.isSea(R.cam.x, R.cam.z), gm = T.source === 'data' ? T.heightAt(R.cam.x, R.cam.z) * 1000 : null;
     var altM = Math.round(R.cam.alt * 1000), up = gm == null ? null : altM - Math.round(gm);
@@ -666,7 +749,7 @@
       (over ? ', over water' : gm != null ? ', ground ' + Math.round(gm) + ' m' + (up != null && up > 3 ? ' (' + (up < 1000 ? up + ' m' : (up / 1000).toFixed(1) + ' km') + ' above it)' : '') : '');
     return { page: 'index.html', item: S.place.lat.toFixed(2) + ',' + S.place.lon.toFixed(2) + '@' + S.data.localStr + ';alt_m=' + altM + (gm != null ? ';ground_m=' + Math.round(gm) : ''),
       label: (S.preset ? 'Atlas: ' + S.preset.name + ' · ' : '') + placeLabel() + ' · ' + S.data.localStr.replace('T', ' ') + ' · ' + elev };
-  };
+  }
 
   // ---------- the map: pick the exact spot, keep the ones you like ----------
   var favs = GC.store.get('gc.favs', []); if (!Array.isArray(favs)) favs = [];
@@ -760,7 +843,7 @@
   function initExport() {
     function run(btn, job) {
       if (R.busy || !S.model) return;
-      var was = S.playing; setPlaying(false);
+      var resume = hold();
       R.fineStop(); S.still = 0;
       S.frame = S.model.at(S.simT, R.cam.alt); R.apply(S.frame);
       btn.disabled = true; $('exportNote').textContent = 'Drawing… 0%';
@@ -768,19 +851,20 @@
         $('exportNote').textContent = 'Saved ' + info.name + ' (' + info.width + ' × ' + info.height + ', ' + (info.bytes / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
         GC.lastExport = info;
       }, function (e) { $('exportNote').textContent = 'Could not save: ' + e.message; GC.logError('Save picture: ' + e.message); })
-        .then(function () { btn.disabled = false; S.dirty = true; if (was) setPlaying(true); });
+        .then(function () { btn.disabled = false; S.dirty = true; resume(); });
     }
     $('saveView').addEventListener('click', function () {
       var wh = $('viewSize').value.split('x'); run($('saveView'), function (p) { return R.exportView(+wh[0], +wh[1], fileStem() + '_view.png', p); });
     });
     // A time-lapse video at a high size: each frame is drawn in tiles like the pictures above (slow, sharp) and encoded at its own timestamp (js/video.js).
-    $('saveVideo').addEventListener('click', function () {
+    $('saveVideo').addEventListener('click', function () { if (!R.busy && S.model) GC.need('video').then(saveVideo, lost); });
+    function saveVideo() {
       if (R.busy || !S.model) return;
-      if (!GC.Video || !GC.Video.ok()) { $('exportNote').textContent = 'This browser cannot encode video. Try Chrome, Edge or Firefox on a computer.'; return; }
+      if (!GC.Video.ok()) { $('exportNote').textContent = 'This browser cannot encode video. Try Chrome, Edge or Firefox on a computer.'; return; }
       var wh = String(GC.settings.vidSize).split('x').map(Number), W = wh[0], H = wh[1], secs = +GC.settings.vidLen, FPS = +GC.settings.vidFps || 24, N = secs * FPS, cancel = false;
       $('cancelVideo').hidden = false; $('cancelVideo').onclick = function () { cancel = true; };
-      var btn = $('saveVideo'), was = S.playing, simT0 = S.simT, clock0 = S.clock, note = $('exportNote');
-      setPlaying(false); R.fineStop(); S.still = 0; btn.disabled = true;
+      var btn = $('saveVideo'), simT0 = S.simT, clock0 = S.clock, note = $('exportNote');
+      var resume = hold(); R.fineStop(); S.still = 0; btn.disabled = true;
       // Frame i is drawn, then handed to the encoder with its own timestamp (js/video.js): no waiting in real time, so the
       // speed of the device changes only how long the save takes, never how fast the video plays.
       var vid = GC.Video.begin({ width: W, height: H, fps: FPS });
@@ -797,8 +881,8 @@
         GC.saveBlob(blob, name);
         note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
       }).catch(function (e) { vid.abort(); note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
-        .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; if (was) setPlaying(true); });
-    });
+        .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; resume(); });
+    }
     $('savePano').addEventListener('click', function () {
       var w = +$('panoSize').value; run($('savePano'), function (p) { return R.exportPano(w, fileStem() + '_360.png', p); });
     });
@@ -847,10 +931,10 @@
       });
     });
     $('spanSlider').addEventListener('input', function () {
-      GC.settings.span = SPANS[+$('spanSlider').value] || 60; GC.saveSettings(); syncPlayback(); renderSettings(); S.dirty = true;
+      S.drift = false; GC.settings.span = SPANS[+$('spanSlider').value] || 60; GC.saveSettings(); syncPlayback(); renderSettings(); S.dirty = true;
     });
     $('playSlider').addEventListener('input', function () {
-      GC.settings.play = PLAYS[+$('playSlider').value] || 60; GC.saveSettings(); syncPlayback(); renderSettings(); S.dirty = true;
+      S.drift = false; GC.settings.play = PLAYS[+$('playSlider').value] || 60; GC.saveSettings(); syncPlayback(); renderSettings(); S.dirty = true;
     });
     $('showErrors').addEventListener('change', function (e) { GC.settings.showErrors = e.target.checked; GC.saveSettings(); renderErrors(); });
     $('checkData').addEventListener('click', function () {
@@ -861,13 +945,20 @@
         if (list.some(function (c) { return !c.ok; })) { var li = document.createElement('li'); li.textContent = 'Without the link the page shows the saved copy, the city list\'s cloud cover, or a plain clear sky.'; ul.appendChild(li); }
       });
     });
-    $('info').textContent = 'Generate Clouds ' + GC.VERSION + ' · Weather and air quality: Open-Meteo.com (CC BY 4.0), no key. Only a latitude, a longitude and a date are sent. · Earth picture: NASA Visible Earth (Blue Marble), via Wikimedia Commons, CC BY-SA 3.0 · Cloud picture from space: NASA GIBS (public domain), one a day · Map colours: © OpenStreetMap contributors (ODbL), a few tiles per place · Stars and figures: d3-celestial data (BSD) · Ground heights: Open-Meteo elevation (Copernicus DEM) · Sea: Open-Meteo marine · 3-D: three.js r128 (MIT).';
+    $('info').textContent = 'Generate Clouds ' + GC.VERSION + ' · Weather and air quality: Open-Meteo.com (CC BY 4.0), no key. Only a latitude, a longitude and a date are sent. · Earth picture: NASA Visible Earth (Blue Marble), via Wikimedia Commons, CC BY-SA 3.0 · Cloud picture from space: NASA GIBS (public domain), one a day · Map colours: © OpenStreetMap contributors (ODbL), a few tiles per place · Stars and figures: d3-celestial data (BSD) · Ground heights: Open-Meteo elevation (Copernicus DEM) · Sea: Open-Meteo marine.';
     GC.onError = renderErrors;
     renderSettings();
   }
 
   // ---------- the frame loop ----------
-  var last = 0, acc = 0, accN = 0, uiT = 0, figCv = null, figCtx = null;
+  var last = 0, uiT = 0, figCv = null, figCtx = null;
+  // While the view moves, size the picture to the card's speed, from the time its last few frames took.
+  var paceMs = 0, paceN = 0;
+  function pace() {
+    if (!R.frameMs) return;
+    paceMs += Math.min(R.frameMs, 200); if (++paceN < 4) return;          // one long hitch must not count as the card's speed
+    R.adapt(paceMs / paceN); paceMs = paceN = 0;
+  }
 
   // ---------- walking joystick (lower left, only on the ground): forward, back, left, right ----------
   var JOY = { x: 0, y: 0, on: false };
@@ -886,74 +977,105 @@
   function joyStep(dt) {                                  // up to 12 m/s at full tilt, scaled by the zoom
     var show = !!S.onGround; if ($('joy').hidden === show) $('joy').hidden = !show;
     if (!JOY.on || !show || (!JOY.x && !JOY.y)) return;
-    moveBy(-JOY.x, JOY.y, 0.012 * dt * (R.cam.fov / 70)); S.dirty = true; scheduleCommit(900);
+    walk(-JOY.x, JOY.y, 0.012 * dt * (R.cam.fov / 70)); S.dirty = true; scheduleCommit(900);
   }
   function tick(now) {
     requestAnimationFrame(tick);
-    var dt = Math.min((now - last) / 1000, 0.25); if (!last) dt = 0; last = now;
+    var real = last ? (now - last) / 1000 : 0, dt = Math.min(real, 0.25); last = now;
     if (!S.model || R.busy) return;
+    if (!S.arrive || R.parallel) R.poll(now - S.lastAct > 1500);    // swap in the full shader when it is ready (a blocking build waits for the way in to end)
+    var gpuBusy = R.gpuBusy();                            // the card is still on the last frame: ask for no new one yet
     // the weather is only asked for, and only swapped in, while the page is left alone
     // quiet is counted from the last touch or from the first sharp picture, whichever is later: the page's own first drawing is not quiet time
     if (!S.settledAt && (S.sharp || S.playing || now > 20000)) S.settledAt = now;
-    var quiet = S.settledAt && now - Math.max(S.lastAct, S.settledAt) > QUIET_MS && !document.hidden;
+    var quiet = S.settledAt && !S.arrive && now - Math.max(S.lastAct, S.settledAt) > QUIET_MS && !document.hidden;
     if (quiet && S.wantFetch && !S.preset) fetchWhenQuiet();
     else if (quiet && S.wantNow && !S.loadingKey) { S.wantNow = false; loadNow(false); }
-    if (S.ready && now - S.lastAct > 1500) { var got = S.ready; S.ready = null; arrive(got); }
+    if (S.ready && !S.arrive && now - S.lastAct > 1500) { var got = S.ready; S.ready = null; arrive(got); }
     if (S.playing) {
       var r = rate();                                   // the sky moves at the chosen rate: 1 is real time
-      S.simT += dt * r; S.clock += dt * Math.min(r, 2);  // waves, rain and funnels move at the rate, up to twice real speed
-      if (S.simT >= spanSec()) { S.simT -= spanSec(); if (S.simT >= spanSec()) S.simT = 0; S.loops++; if (S.autoLeft > 0 && --S.autoLeft === 0) setPlaying(false); }
-      S.dirty = true;
-      acc += dt * 1000; accN++;
-      if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; }
+      S.simT += S.drift ? Math.min(real, 60) : dt * r;   // at real speed it keeps the true time, however few frames a slow card manages
+      S.clock += dt * Math.min(r, 2);                    // waves, rain and funnels move at the rate, up to twice real speed
+      var end = S.drift ? 86400 : spanSec();             // at real speed it runs on through the 24 hours, not round the clip
+      if (S.simT >= end) { S.simT -= end; if (S.simT >= end) S.simT = 0; S.loops++; }
+      // at real speed the sky hardly moves: it is redrawn sharp now and then, except where rain or a funnel needs every frame
+      if (!S.drift || S.ov.feature || (S.frame && S.frame.precip[0] > 0.5)) S.dirty = true;
     }
     if (O.on && O.turning) {
       var step = dt * 360 / (+GC.settings.turn);
       O.th = (O.th + step) % 360; O.turned += step; orbitApply();
       if (O.turned >= 720) setTurning(false);            // twice around, then wait
-      if (!S.playing) { acc += dt * 1000; accN++; if (accN >= 20) { R.adapt(acc / accN); acc = 0; accN = 0; } }
     }
     joyStep(dt);
-    if (S.playWait) { if (S.playing) S.playWait = false; else if (S.sharp && now - S.lastAct > 2000) { S.playWait = false; var al = S.autoLeft; setPlaying(true); S.autoLeft = al; } }
+    // left alone, the sky starts to move on its own, at real speed
+    if (S.playWait) {
+      if (S.playing) S.playWait = false;
+      // (on a slow card the sharp picture may still be on its way: it gets to finish first, within reason)
+      else if (!S.arrive && !document.hidden && now - Math.max(S.lastAct, S.restAt) > IDLE_MS && (S.sharp || now - Math.max(S.lastAct, S.restAt) > 3 * IDLE_MS)) { S.playWait = false; startDrift(); }
+    }
     if (GC.Lightning.step(dt, now, S, R, S.playing)) S.dirty = true;       // flashes: rate rule, light curve, thunder (js/phenomena/lightning.js)
     var shk = GC.Lightning.shake(now); if (shk[0] || shk[1] || R.shakeYaw || R.shakePitch) { R.shakeYaw = shk[0]; R.shakePitch = shk[1]; S.dirty = true; }        // thunder shakes the view when it is near
-    if (!S.dirty) {
-      // Nothing is moving: after a short pause, redraw the still view sharp, one strip per frame.
-      if (S.playing || S.sharp) return;
-      if (!R.fineOn) { if (now - S.still > 450 && R.fineStart()) updateUi(); return; }
-      if (R.fineStep()) S.sharp = true;
-      updateUi();
-      return;
-    }
-    S.dirty = false; S.still = now; S.sharp = false;
-    R.fineStop();
-    // never under the ground or the waves
-    var onSea = GC.Terrain.isSea(R.cam.x, R.cam.z) && S.frame;
-    var floor = GC.Terrain.ceilAt(R.cam.x, R.cam.z) + 0.002 + (onSea ? (S.frame.sea[4] || 0) + S.frame.sea[0] * 0.75 : 0);   // over water: 2 m above the highest crest, and above the tide
+    if (gpuBusy) return;
+    if (S.arrive) { arriveStep(now); return; }
+    if (!S.dirty) { sharpTick(now); return; }
+    // a view that moves by itself (time lapse, turning orbit) is drawn at most 30 times a second; a hand on it, every frame
+    var byItself = (S.playing || (O.on && O.turning)) && now - S.lastAct > 500;
+    if (byItself && now - S.drawnAt < 30) return;
+    if (byItself || now - S.lastAct < 500) pace(); else paceN = paceMs = 0;
+    S.dirty = false; S.soft = false; S.still = now; S.sharp = false; S.drawnAt = now;
+    R.fineStop(); fadeAt = 0;
+    compose();
+    if (!R.render()) { S.dirty = true; return; }           // the shader is still being built
+    drawFigures(); firstPicture();
+    if (!cardGone) hideCard(600);
+    if (now - uiT > 120) { uiT = now; updateUi(); }
+  }
+  // Everything that the next picture is drawn from.
+  function compose() {
+    var floor = floorAt(R.cam.x, R.cam.z);               // never under the ground or the waves
     S.onGround = R.cam.alt <= floor + 1e-6;
     if (R.cam.alt < floor) R.cam.alt = floor;
     if (zoneOf() !== S.zone) syncNav();                 // the buttons follow the height
     R.clock = S.clock; R.city = S.place.city ? 1 : 0;
     maybeWide(); maybeSat(); R.satW = R.satOn ? GC.clamp((R.cam.alt - 20) / 40, 0, 1) : 0;
-    applyRegional(); applyStars();
+    applyRegional();
     R.windW = GC.clamp((R.cam.alt - 10) / 20, 0, 1); R.windT = S.simT;     // the wind grid counts from 10 km up, fully from 30 km
     var ftr = S.ov.feature; R.feature = ftr || null;
     S.frame = S.model.at(S.simT, R.cam.alt);
-    R.apply(S.frame); R.render();
-    drawFigures();
-    if (now - uiT > 120) { uiT = now; updateUi(); }
+    if (S.arrive) arriveFrame(S.frame);
+    if (S.frame.night > 0 || +GC.settings.figures) applyStars();           // no stars to draw by day
+    R.apply(S.frame);
   }
+  // Nothing has been touched: make the picture sharp out of sight and dissolve it in; at real speed, again and again.
+  var fadeAt = 0, passAt = 0, passMs = 0, passEnd = 0;
+  function sharpTick(now) {
+    if (fadeAt) {
+      var k = Math.min(1, (now - fadeAt) / FADE_MS); R.fade(k);
+      if (k >= 1) { fadeAt = 0; passEnd = now; passMs = now - FADE_MS - passAt; S.sharp = true; updateUi(); }
+      return;
+    }
+    if (R.fineOn) { if (R.fineStep()) fadeAt = now; if (!S.drift) updateUi(); return; }
+    if (S.drift && now - uiT > 500) { uiT = now; updateUi(); }
+    if (!R.full || (S.playing && !S.drift)) return;
+    var still = !S.sharp && now - S.still > 450;
+    var moveOn = S.drift && S.sharp && now - passEnd > Math.max(600, passMs);     // rest at least as long as the last picture took
+    if (!(S.soft || still || moveOn)) return;
+    S.soft = false; compose(); drawFigures();
+    if (R.fineStart()) passAt = now;
+  }
+  // The first picture is up: fetch what it did not need.
+  function firstPicture() { if (!laterDone) setTimeout(later, 50); }
   function drawFigures() {
     if (!figCv) { figCv = $('figures'); figCtx = figCv.getContext('2d'); }
     var size = R.canvasSize(), w = size.w, h = size.h;
     if (figCv.width !== w || figCv.height !== h) { figCv.width = w; figCv.height = h; }
     if (!+GC.settings.figures) { if (S.figOn) { figCtx.clearRect(0, 0, w, h); S.figOn = false; } return; }
     S.figOn = true;
-    GC.Stars.draw(figCtx, w, h, R.basis(), S.frame ? S.frame.night : 0);
+    if (GC.Stars) GC.Stars.draw(figCtx, w, h, R.basis(), S.frame ? S.frame.night : 0);
   }
   function updateUi() {
     if (document.activeElement !== $('time')) $('time').value = S.simT;
-    $('clock').textContent = fmtDur(S.simT) + ' of ' + fmtDur(spanSec()) + ' · ' + localAt(S.simT).slice(11, 16);
+    $('clock').textContent = S.drift ? localAt(S.simT).slice(11, 16) + ' local' : fmtDur(S.simT) + ' of ' + fmtDur(spanSec()) + ' · ' + localAt(S.simT).slice(11, 16);
     $('speedLabel').textContent = rateText(rate());
     $('altLabel').textContent = altText(R.cam.alt);
     var th = GC.Lightning.pill(performance.now());
@@ -961,11 +1083,11 @@
     var where = O.on ? 'Orbiting · ' + Math.round(O.D) + ' km out · ' : S.onGround ? 'On the ground · ' : '';
     $('hud').textContent = where + 'Looking ' + GC.compass(R.cam.yaw) + ', ' + Math.abs(Math.round(R.cam.pitch)) + '° ' + (R.cam.pitch >= 0 ? 'up' : 'down') +
       ' · Sun ' + GC.compass(f.sunAz) + ' ' + Math.round(f.sunEl) + '°' + (R.cam.fov < 60 ? ' · zoom ' + (70 / R.cam.fov).toFixed(1) + '×' : '') +
-      (S.sharp ? ' · sharp' : R.fineOn ? ' · sharpening ' + Math.round(R.fineProgress() * 100) + '%' : '') + th;
+      (S.arrive ? '' : !R.full ? ' · quick picture, full one coming' : S.sharp ? ' · sharp' : R.fineOn ? ' · sharpening ' + Math.round(R.fineProgress() * 100) + '%' : '') + th;
   }
   GC.debug = function () {
     var tl = S.data && S.data.tl;
-    return { version: GC.VERSION, pending: S.wantFetch, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
+    return { version: GC.VERSION, arriving: S.arrive ? S.arrive.k : null, drift: S.drift, full: R.full, frameMs: Math.round(R.frameMs), pending: S.wantFetch, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
       source: tl && (S.preset ? 'atlas' : tl.source), hours: tl && tl.hours.length, hour: S.model && S.model.hourIndex(S.simT), place: S.place, local: S.data && S.data.localStr,
       types: S.model && S.model.types, summary: S.model && S.model.hourAt(S.simT).summary,
       cam: { yaw: R.cam.yaw, pitch: R.cam.pitch, fov: R.cam.fov, alt: R.cam.alt }, orbit: { on: O.on, turning: O.turning, turned: O.turned, D: O.D, phi: O.phi, th: O.th, fx: O.fx, fz: O.fz, hF: O.hF, yawOff: O.yawOff, pitchOff: O.pitchOff },
@@ -975,20 +1097,43 @@
       onGround: !!S.onGround, gesture: S.model ? gestureMode() : null, inCloud: S.model ? inCloudBand() : null, pick: S.pick,
       mapColours: !!R.osmOn, sat: !!R.satOn, satW: R.satW, wind: !!R.windOn, windW: R.windW, stars: !!R.starsOn, figures: +GC.settings.figures, clouds: R.cloudsOn, clock: S.clock, sound: GC.Audio.ready(),
       frames: R.frames, scale: R.scale, ok: R.ok, sharp: !!S.sharp, fine: R.fineProgress(), now: S.now && { source: S.now.source, groups: S.now.groups.map(function (g) { return [g.id, g.cities.length]; }) },
-      sunEl: S.frame && S.frame.sunEl, exposure: S.frame && S.frame.exposure, ov: S.ov, notes: GC.Notes.all().length };
+      sunEl: S.frame && S.frame.sunEl, exposure: S.frame && S.frame.exposure, ov: S.ov, notes: GC.Notes ? GC.Notes.all().length : 0 };
   };
 
+  // Fetched once the first picture is up: what it did not need.
+  var laterDone = false;
+  function lost(e) { GC.logError(e.message); }
+  function later() {
+    if (laterDone) return;
+    laterDone = true;
+    if (R.ok) GC.need('world').then(function () { R.setWorld(window.GC_WORLD); }, lost);
+    GC.need('notes').then(function () {
+      GC.Notes.contextNow = noteContext; GC.Notes.init(); GC.Cloud.init();
+      if (S.noteCtx) GC.Notes.setContext(S.noteCtx);
+    }, lost);
+    GC.need('climo').then(function () { S.regKey = ''; S.dirty = true; }, lost);
+  }
+
+  // The panels and the joystick stop above the bar, however tall its buttons make it.
+  function fitBar() {
+    if (window.ResizeObserver) new ResizeObserver(function () { var h = $('bar').offsetHeight; if (h) document.body.style.setProperty('--barH', h + 'px'); }).observe($('bar'));
+  }
+
   function start() {
-    initPanels(); GC.Notes.init(); initGear(); GC.Cloud.init(); initPlace(); initMap(); initMaker(); initAdjust(); initBar(); initExport(); initJoy();
-    if (!R.init($('sky'))) { $('noGl').hidden = false; setPill('sample', '⚠️ No 3-D'); return; }
-    initLook(); applyRelief(); R.cloudsOn = +GC.settings.clouds; R.onWorld = function () { S.dirty = true; };
+    fitBar(); initPanels(); initGear(); initPlace(); initMap(); initMaker(); initAdjust(); initBar(); initExport(); initJoy();
+    if (!R.init($('sky'))) { $('noGl').hidden = false; hideCard(0); setPill('sample', '⚠️ No 3-D'); later(); return; }
+    R.onLost = function () { $('noGl').textContent = 'The 3-D view was lost (the graphics card ran out of memory or restarted). Reload the page.'; $('noGl').hidden = false; };
+    initLook(); applyRelief(); R.cloudsOn = +GC.settings.clouds; R.onWorld = changed;    // a new picture to draw from, or the full shader
+    ['pointerdown', 'wheel', 'keydown'].forEach(function (t) { window.addEventListener(t, function () { endArrive(true); hideCard(0); }, { capture: true, passive: true }); });
     var lastUsed = GC.store.get('gc.last', null);
     if (lastUsed && lastUsed.place && typeof lastUsed.place.lat === 'number') { S.place = lastUsed.place; if (lastUsed.when && (lastUsed.when.now || lastUsed.when.local)) S.when = lastUsed.when; }
     var m = /[#&]atlas=([a-z-]+)/.exec(location.hash);
     GC.Map.setPlace(S.place, 3);
-    requestAnimationFrame(tick);
     showSaved();
-    if (m) GC.usePreset(m[1]);
+    if (m) GC.usePreset(m[1]); else faceSun();
+    showCard();
+    startArrive(SUN_MS, true);
+    requestAnimationFrame(function () { requestAnimationFrame(tick); });     // the card is shown once before the shader is built
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

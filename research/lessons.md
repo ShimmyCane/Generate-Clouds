@@ -110,3 +110,12 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Fault:** "now" was read on the UTC clock, so Los Angeles at 1 pm drew 9 pm: night. Check the hour shown against the place's own clock.
 - **Fault:** a failed fetch drew a made-up cumulus sky for a place the city list said was clear. A fallback must not invent the thing the page is about.
 - **Testing:** in software rendering one frame can take seconds, so "wait 2.5 s then read" reads much later. Log times inside the page (wrap `fetch`, watch the pill) to check the order of events.
+
+## Speed and the opening (0.9.17)
+- **Found:** about 8 s of a blank page was the shader being built while the page waited; drawing cost was all on the graphics card; every script, including a 600 KB library used for one full-screen triangle, was loaded before the first picture.
+- **Worked:** a light shader first, the full one behind it; the sharp pass drawn out of sight in time-sized bands, then dissolved in; our own small WebGL layer; loading parts on first use. Comparing all 57 sample skies pixel by pixel before and after caught any change in the picture.
+- **Did not work as first written:** cutting noise detail and the far-distance averaging from the light shader. The clouds came out twice the size, smooth and speckled, so the swap looked like a different sky. A light build may cut lighting and ground detail, but not the cloud shapes.
+- **Did not work as first written:** resizing the canvas after drawing it (a black frame), and a sun disc one pixel wide (a square).
+- **Testing:** software rendering builds the shader again at its first draw and has no background building, so its times say little about a real card. Background building was tested by faking the extension. Look at the pictures: three of these faults passed every automatic check.
+- **Older fault found on the way:** walking downhill left the camera in the air, so dragging turned into looking around.
+

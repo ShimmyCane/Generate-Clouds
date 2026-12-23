@@ -16,7 +16,7 @@
     'void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
   ].join('\n');
 
-  GC.FRAG = GC.Phenomena.assemble(`precision highp float;
+  var SOURCE = `precision highp float;
 varying vec2 vUv;
 uniform sampler2D uNoise;
 uniform sampler2D uTerrain;      // red = height km, green = land (1) or sea (0), smoothed
@@ -33,6 +33,7 @@ uniform vec3 uAmbTop; uniform vec3 uAmbBot;
 uniform vec3 uSkyZen; uniform vec3 uSkyHor;                      // sky colours for water reflections
 uniform float uHaze; uniform vec3 uHazeTint; uniform vec3 uFogK;
 uniform vec4 uL0a; uniform vec4 uL0b; uniform vec4 uL0w;         // low layer
+uniform vec4 uFront;               // clouds moving in as the page opens: the wind's direction (x, z), the edge (km downwind of the camera), 1 while it moves
 uniform vec4 uL1a; uniform vec4 uL1b; uniform vec4 uL1w;         // mid layer
 uniform vec4 uC; uniform vec4 uCw;                               // high layer
 uniform vec3 uSeed; uniform float uEvolve;      // uEvolve: the old clock, still used by the wind's gusts
@@ -170,6 +171,8 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float h = length(p) - RE;
   float hn = (h - A.x) / (A.y - A.x); gHn = hn;
   if (hn < 0.0 || hn > 1.0) return 0.0;
+  float in0 = 1.0;                              // 1 behind the arriving edge, 0 ahead of it (the whole sky once it has arrived)
+  if (uFront.w > 0.0) { in0 = 1.0 - smoothstep(-5.0, 5.0, dot(p.xz, uFront.xy) + (noise(vec3(p.xz * 0.07, 2.0)) - 0.5) * 16.0 - uFront.z); if (in0 <= 0.0) return 0.0; }
   vec2 Wv = W.xy;                               // the drift of this layer, with the wind grid's own drift added where the grid is used
   if (uWindOn > 0.0) {
     vec2 wd;
@@ -227,6 +230,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   if (cheap == 0 && d > 0.0) {
     float e = abs(2.0 * fbm2(q * 4.3 + vec3(0.0, ev * 3.0, 0.0)) - 1.0);
     d = clamp(d - W.w * (1.0 - e) * (1.0 - d) * 0.55, 0.0, 1.0);
+#ifndef QUICK
     // Close-up detail: finer and finer erosion, added only when one pixel is small enough to show it.
     float fp = gT * uPix / B.x;
     float w1 = 1.0 - smoothstep(0.3, 1.2, fp * 13.0);
@@ -241,6 +245,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
       }
       d = clamp(d, 0.0, 1.0);
     }
+#endif
   }
   if (cheap == 0) {                              // far away a pixel is wider than a cell: use bigger and bigger cloud shapes, then the average
     float fp = gT * uPix / B.x;
@@ -255,7 +260,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
       d = mix(d, dA, l1); d = mix(d, dB, l2); d = mix(d, dC, l3);
     }
   }
-  return d * mix(1.0, 1.0 / lt, 0.6);            // short cells are denser, so they stay solid
+  return d * mix(1.0, 1.0 / lt, 0.6) * in0;      // short cells are denser, so they stay solid
 }
 float hg(float mu, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * mu, 1.5)); }
 
@@ -272,7 +277,11 @@ vec2 shellSpan(vec3 ro, vec3 rd, float base, float top, float tMax) {
   return vec2(t0, t1);
 }
 
+#ifdef QUICK
+vec3 flashGlow(vec2 xz, float h, float hn) { return vec3(0.0); }
+#else
 vec3 flashGlow(vec2 xz, float h, float hn);      // light a lightning flash adds to cloud (defined in js/phenomena/lightning.js)
+#endif
 vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, vec3 bg, float jit, float lay) {
   gLay = lay;
   float thick = A.y - A.x; float mu = dot(rd, uKeyDir);
@@ -282,7 +291,11 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
   float t = span.x + min(max(dtBase, span.x * 0.014 * (uFineK < 0.25 ? 0.4 : 1.0)), dtCap) * jit; float T = 1.0; vec3 L = vec3(0.0);
   // Long steps through clear air; on touching cloud, step back and cross it in short steps.
   int fineLeft = 0; int fineN = int(1.0 / uFineK) + 1;
+#ifdef QUICK
+  for (int i = 0; i < 48; i++) {
+#else
   for (int i = 0; i < 320; i++) {
+#endif
     if (i >= uSteps || t > span.y || T < 0.02) break;
     float dtC = min(max(dtBase, t * 0.014 * (uFineK < 0.25 ? 0.4 : 1.0)), dtCap);
     float dt = fineLeft > 0 ? dtC * uFineK : dtC;
@@ -294,7 +307,11 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
     if (fineLeft > 0) { if (d > 0.002) fineLeft = fineN; else fineLeft -= 1; }
     if (d > 0.002) {
       float od = 0.0; float ls = thick * 0.07; vec3 lp = p;
+#ifdef QUICK
+      for (int j = 0; j < 2; j++) { lp += uKeyDir * ls * 2.0; od += cloudD(lp, A, B, W, 1) * ls * 3.0; ls *= 2.6; }
+#else
       for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uKeyDir * ls; od += cloudD(lp, A, B, W, 1) * ls; ls *= 1.7; }
+#endif
       od *= A.w;
       float beer = exp(-od); float soft = exp(-od * 0.22) * 0.55;
       vec3 S = sunC * (beer * ph + soft) * uGain;
@@ -337,6 +354,7 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   float wf = 1.0 - smoothstep(0.02, 0.2, t * uPix / uCw.z);
   if (wf > 0.0) a *= 1.0 - wf * 0.55 * abs(2.0 * fbm2(q * 9.0 + warp) - 1.0) * (1.0 - a * 0.5);
   a *= 1.0 - smoothstep(0.7 * uFar, 1.6 * uFar, t);
+  if (uFront.w > 0.0) a *= 1.0 - smoothstep(-8.0, 8.0, dot(p.xz, uFront.xy) - uFront.z * 2.0);     // higher up, seen farther off: the edge starts farther out
   float mu = dot(rd, uKeyDir);
   vec3 S = uSunC * (0.22 + hg(mu, 0.6) * 5.0) * uGain + uAmbTop * 0.7;
   vec4 mh = moonHalo(rd); S = S * mh.w + mh.rgb;
@@ -440,6 +458,7 @@ float groundTrace(vec3 rd, float jit, out float isSea) {
   float tSea = (rd.y < 0.0 && d0 >= 0.0) ? 2.0 * ga / (-rd.y + sqrt(d0)) : -1.0;
   float tEnd = tSea > 0.0 ? tSea : RE * (-rd.y + sqrt(max(dH, 0.0)));
   tEnd = min(tEnd, tS + 420.0);
+#ifndef QUICK
   if (uTerr.y > 0.006 && uAlt < 40.0) {                           // from very high up the relief is flat to the eye: go straight to the sea level hit
     float t = tS + 0.03 * jit; float prev = tS;
     for (int i = 0; i < 200; i++) {
@@ -454,11 +473,26 @@ float groundTrace(vec3 rd, float jit, out float isSea) {
       prev = t; t += max(max(0.03, 0.45 * f), uTGrow * t);
     }
   }
+#endif
   if (tSea < 0.0) return -1.0;
   vec3 ps = vec3(rd.x * tSea, 0.0, rd.z * tSea); terrainH(ps.xz);
   isSea = gMask < 0.5 ? 1.0 : 0.0;
   return tSea;
 }
+#ifdef QUICK
+// The light build: flat ground in one colour from the same map, still water, no cloud shadows.
+vec3 landColor(vec3 pl, float t) {
+  // one colour for grass and woods, or dry ground: matched by eye and by sampling to the full build, so the swap does not change the land
+  vec3 c = mix(vec3(0.042, 0.088, 0.028), vec3(0.24, 0.19, 0.11), uTerr.w);
+  float outside = smoothstep(0.7 * uTerr.x, uTerr.x, length(pl.xz + uCamXZ));
+  if (outside > 0.0 && uWorldP.z > 0.5) c = mix(c, pow(worldTex(pl.xz), vec3(2.2)), outside);
+  return c * 1.2 * (uSun0 * max(uKeyDir.y, 0.0) * 0.32 + uAmbTop);
+}
+vec3 seaColor(vec3 pl, vec3 rd, float t) {
+  float fr = 0.02 + 0.98 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 5.0);
+  return mix(vec3(0.004, 0.016, 0.028) * (uAmbTop + uSun0 * max(uKeyDir.y, 0.0)) * 4.0, mix(uSkyHor, uSkyZen, clamp(-rd.y * 3.0, 0.0, 1.0)), min(fr, 0.6));
+}
+#else
 float cloudShadow(vec3 pl) {
   if (uL0a.z < 0.003 || uKeyDir.y < 0.03) return 1.0;
   float hm = mix(uL0a.x, uL0a.y, 0.3); float k = (hm - pl.y) / uKeyDir.y;
@@ -546,6 +580,7 @@ vec3 seaColor(vec3 pl, vec3 rd, float t) {
   col = mix(col, vec3(0.85) * (uSun0 * up * sh * 0.3 + uAmbTop), clamp(foam, 0.0, 1.0));
   return col;
 }
+#endif
 
 // ---------- weather under the clouds ----------
 // Gusty wind (research/rain/04): fluctuation of the wind, about 1 standard deviation, at a place xz (km) and time t (s).
@@ -576,6 +611,9 @@ float sunReach(vec3 pl) {
   return r * (1.0 - 0.75 * uL1a.z) * (1.0 - 0.25 * uC.y);
 }
 //@PH_FUNCS
+#ifdef QUICK
+vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) { return vec4(0.0, 0.0, 0.0, 1.0); }
+#else
 vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float base = uL0a.x + 0.12; float t0 = 0.0; float t1 = tMax;
   if (uAlt < base) { if (rd.y > 0.0) t1 = min(t1, (base - uAlt) / rd.y); }
@@ -620,7 +658,11 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   //@PH_VEIL
   return vec4(S * a + extra, 1.0 - a);
 }
+#endif
 // A funnel (tornado over land, waterspout over water) or a microburst, as a small volume under the cloud base.
+#ifdef QUICK
+vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) { return vec4(0.0, 0.0, 0.0, 1.0); }
+#else
 vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
   vec4 none = vec4(0.0, 0.0, 0.0, 1.0);
   float kind = uFeat.z; float base = uFeatB.x; float g = uFeatB.z; float clk = uSea.y; float seed = uFeatB.y;
@@ -666,7 +708,11 @@ vec4 feature(vec3 rd, float tMax, vec3 bg, float jit) {
   }
   return vec4(L, T);
 }
+#endif
 // Drops and flakes close to the lens.
+#ifdef QUICK
+float nearDrops(vec2 sp) { return 0.0; }
+#else
 float nearDrops(vec2 sp) {
   float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5) * uLean;       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
@@ -709,6 +755,7 @@ float nearDrops(vec2 sp) {
   }
   return a;
 }
+#endif
 
 void main() {
   vec2 s = vUv * uTile.zw + uTile.xy;
@@ -731,6 +778,7 @@ void main() {
   if (tG > 0.0) {
     if (isSea > 0.5) {
       // close water: find the wave surface itself
+#ifndef QUICK
       if (tG < 6.0 && uSea.x > 0.0) {
         float amp = uSea.x * 1.3; float gA = uAlt - uSea2.y;
         float ta = gA > amp ? 2.0 * (gA - amp) / (-rd.y + sqrt(max(rd.y * rd.y - 2.0 * (gA - amp) / RE, 0.0))) : 0.0;
@@ -747,6 +795,7 @@ void main() {
           tG = tm;
         }
       }
+#endif
       vec3 pl = vec3(rd.x * tG, 0.0, rd.z * tG);
       gcol = seaColor(pl, rd, tG);
     } else {
@@ -763,7 +812,8 @@ void main() {
   if (wmn > 0.001) { vec3 t2; bg += skyL(ro, rd, uMoonDir, uMoonDir, 1.0, uMoonMS, t2, tG) * uMoonCol * wmn; trans = t2; }
   if (tG > 0.0) bg += gcol * trans;
   else {
-    bg += trans * uSunI * 60.0 * smoothstep(0.99996, 0.99999, mu);
+    // the disc, never much under two pixels wide: half a degree is about one pixel while the picture is coarse, and showed as a square
+    bg += trans * uSunI * 60.0 * smoothstep(cos(max(0.009, 2.2 * uPix)), cos(max(0.0045, 0.8 * uPix)), mu);
     float tSt = 0.13 * uMoonE.z;                                       // the Moon hides the faint stars (uMoonE.z: magnitudes lost; 0 without a Moon)
     bg += trans * stars(rd) * uNight * 0.012 * exp(-0.9 * uMoonE.z);
     bg += trans * max(starMap(rd) - tSt, 0.0) / (1.0 - tSt) * uNight * 0.9 * uStarsOn;
@@ -813,5 +863,9 @@ void main() {
   col += (jit - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
 }
-`);
+`;
+  GC.FRAG = GC.Phenomena.assemble(SOURCE);
+  // The light build, drawn while the full one is being made: no rain, funnels, lightning or other effects, simple ground.
+  // It needs only the Moon's pieces, which the core shader calls by name.
+  GC.FRAG_QUICK = '#define QUICK 1\n' + GC.Phenomena.assemble(SOURCE, ['moon']);
 })();

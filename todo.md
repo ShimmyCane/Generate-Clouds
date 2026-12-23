@@ -1,5 +1,12 @@
 # Generate Clouds — todo
 
+## Added in 0.9.17, to confirm on a real device (speed was measured in software rendering only)
+- [ ] Time to the first picture and to the full picture, on the phone and on a computer. On Windows the full shader can take much longer to build; watch whether the page stops while it does.
+- [ ] The opening: place name, sun, clouds moving in, effects, pause. Are 6 s for the clouds and 30 s of rest right?
+- [ ] The jump from the light picture to the full one: is it gentle enough?
+- [ ] Turning and walking are smooth; the still picture sharpens and dissolves in without a flash.
+- [ ] Older devices without WebGL2, and coming back to the tab after a long time away.
+
 ## Checked against the live service on 2026-11-15
 - [x] Air quality, place search and the archive service answer with the value names the page uses.
 - [ ] The forecast service refused every call from the build sandbox ("Daily API request limit exceeded": the limit is per network address, and the sandbox shares one). So the forecast call, its upper-wind names and the 72-city call are still unconfirmed.

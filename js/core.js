@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
-  GC.VERSION = '0.9.16';
+  GC.VERSION = '0.9.17';
 
   var KEY = 'gc.settings';
   GC.DEFAULTS = { quality: 'med', span: 60, play: 60, figures: 0, autoplay: 1, compass: 1, turn: 60, sound: 1, shake: 1, vidSize: '1920x1080', vidLen: 8, vidFps: 24, bar: 1, relief: 1, clouds: 1, lightPol: 0.2, showErrors: false };
@@ -65,6 +65,25 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   };
   GC.$ = function (id) { return document.getElementById(id); };
+  // Parts not needed for the first picture: fetched after it, or when first wanted. GC.need(name) resolves when the part has run.
+  var PARTS = {
+    world: ['js/world.js'],                                  // the Earth picture (the biggest file)
+    stars: ['js/stars_data.js', 'js/stars.js'],              // night skies and constellation figures
+    osm: ['js/osm.js'],                                      // ground colours from map tiles
+    climo: ['js/climo_data.js', 'js/climo.js'],              // the climate table
+    notes: ['js/config.js', 'js/notes.js', 'js/cloud.js'],   // notes and the studio database
+    video: ['js/video.js']                                   // time-lapse video
+  };
+  var needed = {};
+  GC.need = function (name) {
+    return needed[name] || (needed[name] = Promise.all(PARTS[name].map(function (src) {
+      return new Promise(function (resolve, reject) {
+        var s = document.createElement('script'); s.src = src + '?v=' + GC.VERSION; s.async = false;    // async false: run in the order listed
+        s.onload = resolve; s.onerror = function () { s.remove(); delete needed[name]; reject(new Error('Could not load ' + src)); };
+        document.head.appendChild(s);
+      });
+    })));
+  };
   // How many network loads are running: a thin bar at the top of the page shows while any is.
   GC.busy = {
     n: 0,

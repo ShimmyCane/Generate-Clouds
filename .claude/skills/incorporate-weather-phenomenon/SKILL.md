@@ -5,7 +5,7 @@ description: Add a natural sky phenomenon (rainbow, crepuscular rays, halo, twil
 
 # Incorporate a weather phenomenon
 
-Method taken from the rainbow work (`research/rainbow/`, `research/lessons.md`). The page is a three.js r128 plus GLSL sky with no build step. The look is physical, not cartoon, not any film's or living artist's style. Follow `CLAUDE.md`: public repo, no home or family places, keep test scripts out of the repo, keep the "What this is not" note, keep credits, `js/sun.js` and `js/shader.js` air numbers must match, never edit `js/world.js`, do not edit `convo/` by compaction.
+Method taken from the rainbow work (`research/rainbow/`, `research/lessons.md`). The page is a plain WebGL plus GLSL sky with no build step. The look is physical, not cartoon, not any film's or living artist's style. Follow `CLAUDE.md`: public repo, no home or family places, keep test scripts out of the repo, keep the "What this is not" note, keep credits, `js/sun.js` and `js/shader.js` air numbers must match, never edit `js/world.js`, do not edit `convo/` by compaction.
 
 ## 0. Before anything
 - Branch: develop on the session's designated branch, restarted from `main` if its PR has merged. Never push elsewhere.

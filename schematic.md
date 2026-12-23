@@ -2,7 +2,7 @@
 
 **Track: B. Studio design** (a 3-D sky study and backdrop maker for renderings). Palette: sky-blue ink on cloud-white paper, because the subject is the sky. Panels collapsible, open on a large screen, closed on a phone.
 
-Status: 0.8.0 (2026-12-02). Cloud forms added (see below). Headless-tested with made-up weather replies. Not yet run against the live weather service, and not yet on an iPad.
+Status: 0.9.17 (2026-12-23). Faster loading and drawing, and a new opening (see below). Headless-tested with made-up weather replies and software rendering. Speed not yet measured on a real device.
 
 ## Purpose
 
@@ -24,13 +24,14 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | File | What it does |
 |---|---|
 | `index.html`, `css/style.css` | The page |
-| `js/core.js` | Version, settings, error list, helpers |
+| `js/core.js` | Version, settings, error list, helpers, loading a part on first use (`GC.need`) |
 | `js/sun.js` | Sun position from place and time; the air model on the CPU (sunlight colour per height, sky light for exposure) |
 | `js/presets.js` | Cloud atlas (13 sample skies) and the eight place chips. Content only |
 | `js/weather.js` | Open-Meteo calls, saved copies, fallback, place search, data check |
 | `js/skymodel.js` | Weather numbers → cloud types, heights, amounts, wind, haze, and the plain-words reading |
 | `js/shader.js` | The sky shader (air, two cloud volumes, cirrus, sun, stars) |
-| `js/renderer.js` | three.js set-up, camera, quality, tiled picture export |
+| `js/gl.js` | The little WebGL layer: one full-screen shader, textures, tile target, frame fences. No library |
+| `js/renderer.js` | Camera, quality, the two shader builds, sharp pass, tiled picture export |
 | `js/terrain.js` | The height maps (coarse and fine): loading, smoothing, what kind of spot it is, where the water is |
 | `js/world.js` | The Earth picture (data address, about 360 KB). Generated: do not edit |
 | `js/map.js` | The map panel (tiles, pin, markers), no library |
@@ -40,7 +41,6 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/notes.js` | Notes for improvement (device first, merged with the database) |
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
 | `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
-| `js/vendor/three.min.js` | three.js r128 (MIT), copied in so the page works from `file://` |
 | `research/` | Four notes: clouds, light and colour, data sources, 3-D methods |
 
 ## From numbers to a sky (`js/skymodel.js`)
@@ -94,8 +94,8 @@ Drawn only where sunlight can reach the rain: the shader traces light from the r
 ## Zoom and sharpness (0.2.0)
 
 - **Zoom** from 110° down to 2° (35×) by pinch, wheel, or the Zoom slider in Adjust.
-- **Moving view**: reduced sharpness, to stay smooth.
-- **Still view**: 0.45 s after the last change the view is redrawn at full sharpness, 320 steps per ray, one of 12 strips per frame. The compass line says "sharpening 40%" and then "sharp". Any touch stops it.
+- **Moving view**: reduced sharpness, sized to the card's speed (about 30 pictures a second), never under a fifth of the screen.
+- **Still view**: 0.45 s after the last change the view is redrawn at full sharpness, 320 steps per ray, out of sight, in bands sized to about 40 ms each, then dissolved over the picture. The compass line says "sharpening 40%" and then "sharp". Any touch stops it.
 - **Close-up detail**: three finer layers of erosion (13×, 41× and 127× the cloud's cell size, bent into wisps) fade in when one pixel is small enough to show them. From far away they are skipped.
 - **Stepping**: long steps through clear air; on touching cloud the ray steps back and crosses it in short steps.
 
@@ -154,6 +154,22 @@ The planet has always been a sphere of 6371 km in the model. From the ground the
 ## Skies right now (0.2.0)
 
 One call asks Open-Meteo for the current weather of 72 well-known cities (`GC.CITIES` in `js/presets.js`). They are sorted into Thunderstorm, Rain, Snow, Fog, Overcast, Broken cloud, High wisps, Clear, and "Sunrise or sunset now" (from the sun's height, no network). Each group shows its three strongest; an empty group says so. As the page opens, only the saved list is shown; a new one is asked for once the page is left alone. Saved for 30 minutes; Refresh asks again. Without a connection, the last list is shown with its time, or the eight plain cities.
+
+## Opening and speed (0.9.17)
+
+**How the page opens** (Jimmy's order, `convo v0.20`):
+
+1. The place's name and local time.
+2. The sun: the first view faces it, or a bright moon.
+3. The clouds move in from upwind over about 6 s.
+4. Rain, snow, fog and the other effects dissolve in with the full picture.
+5. It rests. Left alone for 30 s, it moves on at real speed (1:1), redrawn sharp now and then.
+
+Any touch, key or wheel skips to the end. "Reduce motion" on the device skips steps 1 to 4. ⚙️ → "When a sky is left alone" turns step 5 off.
+
+**Two builds of the shader.** A light one (same cloud shapes and colours; no effects but the moon, plain ground and sea, fewer steps) is built first and drawn while things open. The full one is built behind it and swapped in. On cards that cannot build in the background, the swap waits for the clouds to arrive.
+
+**What loads when.** `index.html` lists only what the first picture needs. The Earth picture, stars, map colours, city climate, notes and video are fetched after the first picture or on first use (`GC.need` in `js/core.js`). No library is loaded: `js/gl.js` replaces three.js.
 
 ## Data and fallback
 
