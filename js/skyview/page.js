@@ -7,7 +7,7 @@
 
   // ---------- what is kept on the device ----------
   var saved = GC.store.get('gc.sky', {}) || {};
-  var opt = { daylight: true, lines: true, names: true, starNames: true, planets: true, milky: true, deep: true, grid: false, see: false, red: false };
+  var opt = { daylight: true, lines: true, names: true, starNames: true, planets: true, milky: true, deep: true, map: true, grid: false, see: false, red: false };
   Object.keys(opt).forEach(function (k) { if (typeof saved[k] === 'boolean') opt[k] = saved[k]; });
   var DARK = { country: 6.0, town: 4.8, city: 3.6 };      // the faintest star named or picked (the picture's own limits: js/skyview/scene.js)
   opt.dark = DARK[saved.dark] ? saved.dark : GC.settings.lightPol <= 0.3 ? 'country' : GC.settings.lightPol <= 0.65 ? 'town' : 'city';
@@ -34,11 +34,11 @@
   function locate(quiet) {
     if (!navigator.geolocation) { if (!quiet) note('This browser does not share a location.', 5000); return; }
     navigator.geolocation.getCurrentPosition(function (pos) {
-      setPlace({ name: 'Where you are', lat: Math.round(pos.coords.latitude * 100) / 100, lon: Math.round(pos.coords.longitude * 100) / 100, here: true });
+      setPlace({ name: 'Where you are', lat: Math.round(pos.coords.latitude * 1e4) / 1e4, lon: Math.round(pos.coords.longitude * 1e4) / 1e4, acc: Math.round(pos.coords.accuracy || 0), here: true });
       if (!quiet) note('Found you.', 2000);
     }, function () {
       note('Could not find where you are. Showing ' + (place.name || 'the last place') + '; change it in ⚙️.', 7000);
-    }, { timeout: 15000, maximumAge: 600000 });
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 });
   }
 
   var noteTimer = 0;
@@ -60,7 +60,7 @@
   // The parts of the screen the buttons and the heading cover, for the labels to keep out of.
   var reserved = [];
   function reserve() {
-    reserved = [document.querySelector('.top'), $('gear'), document.querySelector('.bar'), $('hud')].map(function (el) {
+    reserved = [document.querySelector('.top'), $('gear'), document.querySelector('.bar'), $('hud'), $('mapCredit')].map(function (el) {
       var b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height];
     }).filter(function (b) { return b[2] > 0; });
   }
@@ -87,16 +87,19 @@
     V.draw(ctx, scene);
     return scene;
   }
-  var hudAt = 0, noCompassTold = false, unsettledTold = false;
+  var hudAt = 0, noCompassTold = false, unsettledTold = false, elsewhereTold = false;
   function hud(now) {
     if (now - hudAt < 250 || !scene) return;
     hudAt = now;
     var f = scene.basis.f, at = A.altaz(f), K = scene.K, j = [0, 1, 2].map(function (i) { return K[0][i] * f[0] + K[1][i] * f[1] + K[2][i] * f[2]; });
     var con = A.nearestConstellation(j), live = time.base == null && !time.hours;
-    var el = $('hud'); el.textContent = 'Looking ' + GC.compass(at.az) + ' · ' + Math.abs(Math.round(at.alt)) + '° ' + (at.alt >= 0 ? 'up' : 'down') + (con ? ' · ' + con.name : '');
+    var ground = at.alt < -10 && !opt.see;                  // looking at the ground: no constellation to name
+    var el = $('hud'); el.textContent = 'Looking ' + GC.compass(at.az) + ' · ' + Math.abs(Math.round(at.alt)) + '° ' + (at.alt >= 0 ? 'up' : 'down') + (con && !ground ? ' · ' + con.name : '');
     var small = document.createElement('small');
     small.textContent = (live ? clock(scene.ms) : dayClock(scene.ms)) + ' · ' + (place.name || 'Chosen place') + (scene.sunAlt > -0.8 && opt.daylight ? ' · daytime' : scene.sunAlt > -12 && opt.daylight ? ' · twilight' : '');
     el.appendChild(small);
+    $('mapCredit').hidden = !GC.SkyScene.mapSeen(scene);
+    if (ground && opt.map && !place.here && !elsewhereTold) { elsewhereTold = true; note('This map is of ' + (place.name || 'the chosen place') + ', not where you are.', 9000, { label: 'Use where I am', run: function () { locate(false); } }); }
     var was = String(reserved); reserve(); if (String(reserved) !== was) dirty = true;
     if (O.sensing && O.compass !== 'ok' && !noCompassTold) { noCompassTold = true; note('No compass reading: drag sideways to line the sky up with the Moon or a bright star.', 9000); }
     else if (O.sensing && O.compass === 'ok' && !O.settled && !unsettledTold) { unsettledTold = true; note('Hold the phone upright at eye level for a moment so the compass can settle.', 7000); }

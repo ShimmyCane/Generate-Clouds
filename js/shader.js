@@ -69,6 +69,11 @@ uniform vec4 uSea2;              // wave frequency rad/m (0 = from the wind), ti
 uniform vec3 uWorldP;            // camera column: latitude, longitude (radians), world map ready 0 or 1
 uniform sampler2D uStars;        // the bright stars now: north at the left and right edges, zenith at the top, 2048 x 1024
 uniform float uStarsOn;          // 1 when the star picture is loaded
+#ifdef CLEAR
+uniform sampler2D uMapNear;      // the night sky page's map underfoot: the streets around the place, north at the top
+uniform sampler2D uMapFar;       // the same, several kilometres across
+uniform vec4 uMap;               // half-width of the near and far map (km), brightness, opacity (0: no map)
+#endif
 uniform float uStarEq;           // 1: the star picture is in RA and Dec (the night sky page), and uStarAx turns a view direction into it
 uniform vec3 uStarAx[3];         // the x, y and z axes of the view, as equatorial (J2000) vectors
 uniform sampler2D uSat;          // cloud cover of the whole Earth from a satellite picture, 720 x 360, north at the top, red = cover
@@ -284,6 +289,7 @@ vec3 flashGlow(vec2 xz, float h, float hn) { return vec3(0.0); }
 #else
 vec3 flashGlow(vec2 xz, float h, float hn);      // light a lightning flash adds to cloud (defined in js/phenomena/lightning.js)
 #endif
+#ifndef CLEAR
 vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, vec3 bg, float jit, float lay) {
   gLay = lay;
   float thick = A.y - A.x; float mu = dot(rd, uKeyDir);
@@ -329,9 +335,11 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
   }
   return vec4(L, T);
 }
+#endif
 
 
 // ---------- thin high layer ----------
+#ifndef CLEAR
 vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   vec3 p = ro + rd * t; vec2 u0 = p.xz - uCw.xy; vec2 w = p.xz + uCamXZ;
   if (uWindOn > 0.0) u0 += (windAt(p.xz, uWindH) - uWindRefH) * (uWindOn * uWindT);
@@ -364,6 +372,7 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   S = S * fog + bg * (1.0 - fog);
   return vec4(S * a, 1.0 - a);
 }
+#endif
 
 // the bright stars from the star picture (see js/stars.js): the ray's azimuth across, its altitude up.
 // With uStarEq (js/skyview/scene.js): right ascension across and declination up, so one picture serves every place and moment.
@@ -838,6 +847,9 @@ void main() {
   if (uPrecip.x > 0.5 && uPrecip.y > 0.0) { vec4 pv = precipVeil(rd, tMax, bg, jit); ucol += utr * pv.rgb; utr *= pv.a; }
   //@PH_UNDER
 
+#ifdef CLEAR
+  vec3 col = vec3(0.0); float tr = 1.0; bool under = false;
+#else
   vec2 s0 = uL0a.z > 0.003 ? shellSpan(ro, rd, uL0a.x, uL0a.y, tMax) : vec2(1.0e9, -1.0e9);
   vec2 s1 = uL1a.z > 0.003 ? shellSpan(ro, rd, uL1a.x, uL1a.y, tMax) : vec2(1.0e9, -1.0e9);
   float tc = 1.0e9;
@@ -858,6 +870,7 @@ void main() {
     col += tr * r.rgb; tr *= r.a;
   }
   if (!under) { col += tr * ucol; tr *= utr; }
+#endif
   col += tr * bg;
 
   // drops and flakes on the way past the lens, when the camera stands in the rain or snow
@@ -871,6 +884,16 @@ void main() {
   col = clamp((col * (2.51 * col + 0.03)) / (col * (2.43 * col + 0.59) + 0.14), 0.0, 1.0);
   col = pow(col, vec3(1.0 / 2.2));
   col += (jit - 0.5) / 255.0;
+#ifdef CLEAR
+  // the night sky page: a map of the place underfoot, laid out as it would look from 300 m up; beyond its pictures, bare map paper to the horizon
+  if (uMap.w > 0.0 && rd.y < -0.004) {
+    vec2 m = vec2(rd.x, -rd.z) * (0.3 / -rd.y);                        // km east and north of the place
+    float r = max(abs(m.x), abs(m.y));
+    vec3 map = mix(texture2D(uMapNear, m / (2.0 * uMap.x) + 0.5).rgb, texture2D(uMapFar, m / (2.0 * uMap.y) + 0.5).rgb, smoothstep(0.8 * uMap.x, uMap.x, r));
+    map = mix(map, vec3(0.80, 0.78, 0.73), smoothstep(0.7 * uMap.y, uMap.y, r));
+    col = mix(col, map * uMap.z, uMap.w * smoothstep(0.004, 0.03, -rd.y));
+  }
+#endif
   gl_FragColor = vec4(col, 1.0);
 }
 `;
@@ -878,4 +901,7 @@ void main() {
   // The light build, drawn while the full one is being made: no rain, funnels, lightning or other effects, simple ground.
   // It needs only the Moon's pieces, which the core shader calls by name.
   GC.FRAG_QUICK = '#define QUICK 1\n' + GC.Phenomena.assemble(SOURCE, ['moon']);
+  // The night sky page's only build (js/skyview/scene.js): the light build with no clouds at all and the effects a cloudless night has.
+  // The same sky(), Moon, Milky Way and planets as the full build; small enough not to hold the page up while it is made.
+  GC.FRAG_NIGHT = '#define QUICK 1\n#define CLEAR 1\n' + GC.Phenomena.assemble(SOURCE, ['moon', 'twilight', 'planets', 'milkyway']);
 })();

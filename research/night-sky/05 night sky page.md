@@ -1,6 +1,6 @@
 # The night-sky page (0.10.0): data, frames, pointing
 
-`sky.html` shows the sky of a place and moment on a cloudless night, and follows the phone as it is pointed. It is its own page, with no weather and no network, but the picture is the cloud page's engine.
+`sky.html` shows the sky of a place and moment on a cloudless night, and follows the phone as it is pointed. It is its own page, with no weather and no network but the map underfoot, and the picture is the cloud page's engine.
 
 ## Data
 
@@ -21,7 +21,9 @@ A first version had its own small renderer (a gradient and point stars). It look
 - The camera: `Renderer.look` holds the right, up and forward axes, from the phone's sensors or the drag.
 - Stars: a 4096 x 2048 picture in right ascension and declination (2048 on Light quality), dots widened by 1 / cos(dec) so they stay round in the sky. The shader turns each view direction into those coordinates.
 - Brightness is a **fitted look**, not photometry: after exposure the brightest stars are near white and magnitude 6 is faint. It is stored as its square root (8-bit texture) and divided by the exposure in the shader, so bright stars stay bright when the exposure moves. Moonlight dims them by exp(-0.14 per magnitude lost).
-- Ground: the height map the cloud page saved for the place, or made-up rolling land with the real coast.
+- **One small build** (`GC.FRAG_NIGHT`, 0.10.1): the light build with `CLEAR` set (no cloud marching) plus the Moon, Milky Way and planets. The full build took 8 s to draw its first frame in software rendering, with the page held still; the small one under 1 s. Compared by screenshot, night views match the full build's to 3 levels in 255.
+- Ground: flat and plain (the light build); the height map only gives the place's height for the air, and land or sea.
+- **Map underfoot:** OpenStreetMap tiles at zoom 17 and 14 stitched into two 1024-pixel pictures centred on the place (`js/skyview/map.js`). The shader cuts each downward ray with a flat plane 300 m below and looks the point up, so it is in true perspective and faces the right way. 300 m is a choice, not the eye height: from 1.7 m a map would be a few metres of pavement.
 - Still view: the engine's sharp pass runs, and again every 10 s as the sky turns.
 
 ## Frames
