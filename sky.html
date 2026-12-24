@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Night sky — Generate Clouds</title>
-<link rel="stylesheet" href="css/style.css?v=0.10.0">
-<link rel="stylesheet" href="css/sky.css?v=0.10.0">
+<link rel="stylesheet" href="css/style.css?v=0.10.1">
+<link rel="stylesheet" href="css/sky.css?v=0.10.1">
 </head>
 <body class="skyPage">
 <canvas id="sky" aria-hidden="true"></canvas>
@@ -17,6 +17,8 @@
 </header>
 <div class="hud" id="hud" role="status"></div>
 <div class="note" id="note" hidden></div>
+
+<div class="mapCredit" id="mapCredit" hidden>Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
 
 <footer class="bar">
   <div class="skyTools">
@@ -56,6 +58,7 @@
       <button class="chip" data-opt="planets" type="button">Planets</button>
       <button class="chip" data-opt="milky" type="button">Milky Way</button>
       <button class="chip" data-opt="deep" type="button">Galaxies, nebulae, clusters</button>
+      <button class="chip" data-opt="map" type="button">Map underfoot</button>
       <button class="chip" data-opt="grid" type="button">Grid, Sun's path, equator</button>
       <button class="chip" data-opt="see" type="button">See through the ground</button>
       <button class="chip" data-opt="red" type="button">Red night light</button>
@@ -79,15 +82,15 @@
       <button class="btn" id="setPlace" type="button">Go</button>
     </div></div>
 
-  <p class="hint"><b>What this is not:</b> a camera. It is a calculated picture of a cloudless night, without buildings, trees or haze, and the ground is a rough shape of the land. A phone compass can be off by 10° or more near metal or a car; drag sideways to line the sky up with the Moon or a bright star. Planet places are good to a fraction of a degree. No satellites or comets.</p>
-  <p class="hint" id="credits">Stars, constellations and Messier objects: d3-celestial, © 2015 Olaf Frohn (BSD 3-clause). Magnetic north: World Magnetic Model 2025 (NOAA and BGS). Your place stays on this device; nothing is sent anywhere.</p>
+  <p class="hint"><b>What this is not:</b> a camera. It is a calculated picture of a cloudless night, without buildings, trees or haze, and the ground away from the map is flat. A phone compass can be off by 10° or more near metal or a car; drag sideways to line the sky up with the Moon or a bright star. Planet places are good to a fraction of a degree. No satellites or comets.</p>
+  <p class="hint" id="credits">Stars, constellations and Messier objects: d3-celestial, © 2015 Olaf Frohn (BSD 3-clause). Magnetic north: World Magnetic Model 2025 (NOAA and BGS). Map: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. The sky is worked out on this device. Only the map underfoot uses the network: when you look down, your browser asks OpenStreetMap's servers for the map around your place. Turn “Map underfoot” off to send nothing.</p>
 </aside>
 
 <div class="start" id="start">
   <div class="panel startBox">
     <div class="panelHead"><span class="panelIcon">🌌</span><span class="panelTitle">Night sky</span></div>
     <div class="panelBody">
-      <p>Point your phone at the sky to see what is there on a cloudless night. It asks for your location and motion sensors.</p>
+      <p>Point your phone at the sky to see what is there on a cloudless night, or down to see the map where you stand. It asks for your location and motion sensors.</p>
       <button class="btn wide primary" id="goPoint" type="button">📱 Point my phone</button>
       <button class="btn wide" id="goDrag" type="button">Just look around</button>
     </div>
@@ -96,34 +99,35 @@
 
 <div class="redLight" aria-hidden="true"></div>
 
-<script defer src="js/core.js?v=0.10.0"></script>
-<script defer src="js/gl.js?v=0.10.0"></script>
-<script defer src="js/sun.js?v=0.10.0"></script>
-<script defer src="js/moon.js?v=0.10.0"></script>
-<script defer src="js/planets.js?v=0.10.0"></script>
-<script defer src="js/milkyway.js?v=0.10.0"></script>
-<script defer src="js/presets.js?v=0.10.0"></script>
-<script defer src="js/skymodel.js?v=0.10.0"></script>
-<script defer src="js/terrain.js?v=0.10.0"></script>
-<script defer src="js/phenomena.js?v=0.10.0"></script>
-<script defer src="js/bowdata.js?v=0.10.0"></script>
-<script defer src="js/phenomena/rainbow.js?v=0.10.0"></script>
-<script defer src="js/phenomena/crepuscular.js?v=0.10.0"></script>
-<script defer src="js/phenomena/twilight.js?v=0.10.0"></script>
-<script defer src="js/phenomena/moon.js?v=0.10.0"></script>
-<script defer src="js/phenomena/planets.js?v=0.10.0"></script>
-<script defer src="js/phenomena/milkyway.js?v=0.10.0"></script>
-<script defer src="js/phenomena/fog.js?v=0.10.0"></script>
-<script defer src="js/phenomena/lightning.js?v=0.10.0"></script>
-<script defer src="js/phenomena/aerosol-sunset.js?v=0.10.0"></script>
-<script defer src="js/shader.js?v=0.10.0"></script>
-<script defer src="js/renderer.js?v=0.10.0"></script>
-<script defer src="js/skyview/catalog.js?v=0.10.0"></script>
-<script defer src="js/skyview/geomag.js?v=0.10.0"></script>
-<script defer src="js/skyview/astro.js?v=0.10.0"></script>
-<script defer src="js/skyview/orient.js?v=0.10.0"></script>
-<script defer src="js/skyview/scene.js?v=0.10.0"></script>
-<script defer src="js/skyview/overlay.js?v=0.10.0"></script>
-<script defer src="js/skyview/page.js?v=0.10.0"></script>
+<script defer src="js/core.js?v=0.10.1"></script>
+<script defer src="js/gl.js?v=0.10.1"></script>
+<script defer src="js/sun.js?v=0.10.1"></script>
+<script defer src="js/moon.js?v=0.10.1"></script>
+<script defer src="js/planets.js?v=0.10.1"></script>
+<script defer src="js/milkyway.js?v=0.10.1"></script>
+<script defer src="js/presets.js?v=0.10.1"></script>
+<script defer src="js/skymodel.js?v=0.10.1"></script>
+<script defer src="js/terrain.js?v=0.10.1"></script>
+<script defer src="js/phenomena.js?v=0.10.1"></script>
+<script defer src="js/bowdata.js?v=0.10.1"></script>
+<script defer src="js/phenomena/rainbow.js?v=0.10.1"></script>
+<script defer src="js/phenomena/crepuscular.js?v=0.10.1"></script>
+<script defer src="js/phenomena/twilight.js?v=0.10.1"></script>
+<script defer src="js/phenomena/moon.js?v=0.10.1"></script>
+<script defer src="js/phenomena/planets.js?v=0.10.1"></script>
+<script defer src="js/phenomena/milkyway.js?v=0.10.1"></script>
+<script defer src="js/phenomena/fog.js?v=0.10.1"></script>
+<script defer src="js/phenomena/lightning.js?v=0.10.1"></script>
+<script defer src="js/phenomena/aerosol-sunset.js?v=0.10.1"></script>
+<script defer src="js/shader.js?v=0.10.1"></script>
+<script defer src="js/renderer.js?v=0.10.1"></script>
+<script defer src="js/skyview/catalog.js?v=0.10.1"></script>
+<script defer src="js/skyview/geomag.js?v=0.10.1"></script>
+<script defer src="js/skyview/astro.js?v=0.10.1"></script>
+<script defer src="js/skyview/orient.js?v=0.10.1"></script>
+<script defer src="js/skyview/map.js?v=0.10.1"></script>
+<script defer src="js/skyview/scene.js?v=0.10.1"></script>
+<script defer src="js/skyview/overlay.js?v=0.10.1"></script>
+<script defer src="js/skyview/page.js?v=0.10.1"></script>
 </body>
 </html>

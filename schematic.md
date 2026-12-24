@@ -176,10 +176,15 @@ Any touch, key or wheel skips to the end. "Reduce motion" on the device skips st
 
 `sky.html`, opened from ⚙️ on the cloud page. It shows what a cloudless night would show from a place, and follows the phone as it is pointed at the sky.
 
-**One engine.** The picture is drawn by the cloud page's code: the sky model is given clear, dry air, and `js/shader.js` draws the sky, ground, Sun, twilight, Moon, Milky Way and planets as it does on the cloud page, with the same buttons and panels around it. What the night page adds:
+**One engine.** The picture is drawn by the cloud page's code: the sky model is given clear, dry air, and `js/shader.js` draws the sky, ground, Sun, twilight, Moon, Milky Way and planets as it does on the cloud page, with the same buttons and panels around it.
+
+**Its own small build (0.10.1).** The night page compiles one shader, `GC.FRAG_NIGHT`: the light build with no cloud code at all, plus the Moon, Milky Way and planets. Building the full cloud shader held the page still for seconds (a computer's browser looked frozen). The sky above the horizon is the same; the ground away from the map is flat and plain.
+
+What the night page adds:
 
 - `js/skyview/scene.js`: gives the renderer the camera the phone is held at (`Renderer.look`, roll included) and a picture of every catalogued star in right ascension and declination, which the shader turns into place each frame (`uStarEq`, `uStarAx`). So one picture serves every place and moment, and hills hide stars.
 - `js/skyview/overlay.js`: the lines and names, in the same flat projection as the shader, so they sit on their stars (measured within about 2 px).
+- `js/skyview/map.js`: **the map underfoot.** Look down and the ground is the OpenStreetMap map round the place, laid out as it would look from 300 m up and turned to the true compass directions, with a dot for where you are, a circle for how sure the device is, and N, E, S, W. Two pictures (about 1 km and 8 km across); bare map paper beyond, to the horizon. Dimmed at night. A plain grid stands in without a connection. "Map underfoot" in ⚙️ turns it off.
 - "Daylight" off is the engine's `hideSun`: the light of a Sun well below the horizon, with the Moon's phase still from the true Sun.
 
 None of this changes the cloud page: five sample skies rendered the same, pixel for pixel, before and after.
@@ -189,7 +194,7 @@ None of this changes the cloud page: five sample skies rendered the same, pixel 
 - **Daylight:** on, the sky is blue by day and coloured at dusk, from the cloud page's air model. Off, the Sun and daylight go and the stars behind them show.
 - **Find** (anything, with an arrow that leads the phone to it), **Tonight** (sunset, dark hours, Moon, planets, showers), and a tap on anything names it, with rise or set time.
 - **Settings:** what is shown, how dark the place is (countryside, town, city), time (now, ±12 hours, any date), place (where you are, the eight cities, latitude and longitude).
-- **No network:** everything is computed on the device from files in the repo. It works opened straight from disk.
+- **One thing from the network:** the sky is computed on the device from files in the repo, and works opened straight from disk. Only the map underfoot asks OpenStreetMap for tiles (at most about 50 for a place), and only once someone looks down; that tells their servers roughly where the place is.
 - Data, frames and the compass method: `research/night-sky/05 night sky page.md`.
 
 ## Data and fallback

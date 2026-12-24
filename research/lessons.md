@@ -111,6 +111,10 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Fault:** a failed fetch drew a made-up cumulus sky for a place the city list said was clear. A fallback must not invent the thing the page is about.
 - **Testing:** in software rendering one frame can take seconds, so "wait 2.5 s then read" reads much later. Log times inside the page (wrap `fetch`, watch the pill) to check the order of events.
 
+## Night sky page: it froze (0.10.1)
+- **Fault:** the night page built the whole cloud shader, though it draws no cloud. The first frame with it held the page still (8 s in software rendering; on a computer long enough to look dead). It passed every check, because they waited for the picture and then looked at it.
+- **Worked:** a page that needs less builds less. Measure how long the page is held (`PerformanceObserver`, long tasks), not only what it ends up showing.
+
 ## Night sky page (0.10.0)
 - **Did not work:** a separate renderer for the night page. It was quicker to write and looked like a different app; the owner expected the cloud engine. A new view of the sky starts from the engine.
 - **Worked:** feeding the engine rather than copying it: a camera override, one star picture in sky coordinates, a `hideSun` switch. Rendering sample skies before and after, pixel by pixel, showed the cloud page unchanged.

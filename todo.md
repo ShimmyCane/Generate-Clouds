@@ -1,5 +1,11 @@
 # Generate Clouds — todo
 
+## Added in 0.10.1: freeze fix and map underfoot (tested in software rendering)
+
+- [ ] Does the night page open without freezing on the computer that froze, and on the phone? Does the cloud page (which still builds the full shader) pause there too?
+- [ ] Pointing down: does the map turn and tilt with the phone, and do its streets line up with the real ones?
+- [ ] Is 300 m up the right height for the map, and is it dim enough at night?
+
 ## Added in 0.10.0: the night-sky page, to confirm on a real phone (tested with made-up sensor readings only)
 
 - [ ] The night page now runs the full sky engine: is it smooth and steady while pointing (no jitter or lag), and does the phone stay cool? ("Light" picture quality in ⚙️ on the cloud page also lightens its star picture.)

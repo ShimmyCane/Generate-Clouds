@@ -22,6 +22,8 @@
   R.scale = GC.clamp(+GC.store.get(SCALE_KEY, 0.5) || 0.5, MIN_SCALE, 1); R.ok = false; R.frames = 0; R.busy = false;
   R.look = null;                                     // {r, u, f} in the shader's frame: the camera held as a phone is (js/skyview/scene.js); null: cam.yaw and cam.pitch
   R.saveScale = true;                               // remember the size found for this device (the cloud page's; other pages leave it alone)
+  R.only = null;                                    // set before init: the one shader this page uses (the night sky page), in place of the light and full pair
+  R.mapLook = [0, 0, 0, 0];                         // the map underfoot (night build): near and far half-widths (km), brightness, opacity
   R.front = null; R.holdQuick = false;            // the clouds' moving edge [x, z, km], and drawing with the light shader while they move in
   R.full = false; R.frameMs = 0;                    // the full shader is in use; how long the last frame took the graphics card (0 = not known)
 
@@ -54,14 +56,15 @@
       uTerrain: { value: null }, uLean: { value: 1 }, uRegion: { value: null }, uCamXZ: { value: new G.Vector2() }, uSkyZen: v3(), uSkyHor: v3(),
       uTerr: v4(), uCity: { value: new G.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new G.Vector2(0, 1) },
       uCmix: { value: 0 }, uRag: { value: 0 }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
+      uMapNear: { value: null }, uMapFar: { value: null }, uMap: { value: new G.Vector4(0, 0, 0, 0) },
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
       uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
       uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() }
     };
     GC.Phenomena.makeUniforms(U, G);           // each phenomenon's own uniforms and textures (js/phenomena/*.js)
-    U.uStars.value = blank(); U.uSat.value = blank(); U.uOsm.value = blank(); U.uWindL.value = blank(); U.uWindM.value = blank(); U.uWindH.value = blank();
-    quick = gpu.program(GC.VERT, GC.FRAG_QUICK);
+    U.uMapNear.value = blank(); U.uMapFar.value = blank(); U.uStars.value = blank(); U.uSat.value = blank(); U.uOsm.value = blank(); U.uWindL.value = blank(); U.uWindM.value = blank(); U.uWindH.value = blank();
+    quick = gpu.program(GC.VERT, R.only || GC.FRAG_QUICK);
     canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; R.ok = false; GC.logError('The 3-D view was lost (graphics memory). Reload the page.'); if (R.onLost) R.onLost(); });
     R.setTerrain(GC.Terrain); R.setTerrainFine(null); R.setRegion(null); R.setRegion2(null); R.setWorld(null);      // the Earth picture follows (js/app.js)
     R.ok = true;
@@ -131,6 +134,13 @@
   // The same, but drawn in right ascension (across) and declination (up): then setStarFrame says where the sky is now.
   R.setStarsEq = function (cv) { R.setStars(cv); R.starsEq = 1; };
   R.setStarFrame = function (x, y, z) { U.uStarAx.value.set([x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]]); };
+  // The map underfoot (js/skyview/map.js): two square pictures centred on the place, north at the top.
+  var mapTex = [];
+  R.setMap = function (near, far) {
+    mapTex.forEach(function (t) { t.dispose(); });
+    mapTex = [G.image(near, { mip: true }), G.image(far, { mip: true })];
+    U.uMapNear.value = mapTex[0]; U.uMapFar.value = mapTex[1];
+  };
   // The satellite cloud cover of the whole Earth (js/weather.js): 720 x 360, north at the top, red = cover.
   var satTex = null;
   R.setSat = function (cv) {
@@ -224,7 +234,7 @@
   // ---------- the two shaders, and the card's pace ----------
   function startFull() {
     if (full || !gpu || lost) return;
-    full = gpu.program(GC.VERT, GC.FRAG);
+    full = R.only ? quick : gpu.program(GC.VERT, GC.FRAG);
   }
   function useFull(wait) {                          // true once the full shader can be drawn with
     if (R.full) return true;
@@ -276,6 +286,7 @@
     U.uSatW.value = R.satW || 0; U.uStarsOn.value = R.starsOn ? 1 : 0; U.uStarEq.value = R.starsOn && R.starsEq ? 1 : 0; U.uOsmOn.value = R.osmOn ? 1 : 0;
     U.uWindOn.value = R.windOn ? (R.windW || 0) : 0; U.uWindT.value = R.windT || 0;
     U.uClock.value = performance.now() / 1000;      // wall-clock seconds: the stars twinkle in any view
+    U.uMap.value.set(R.mapLook[0], R.mapLook[1], R.mapLook[2], R.mapLook[3]);
     U.uSea.value.set(F.sea[0], R.clock, F.sea[1], F.sea[2]);
     if (R.front) U.uFront.value.set(R.front[0], R.front[1], R.front[2], 1); else U.uFront.value.set(0, 0, 0, 0);
     U.uLean.value = Math.cos(F.sea[1] - GC.rad(R.cam.yaw));          // rain leans to the side the wind blows toward, as seen from where you look

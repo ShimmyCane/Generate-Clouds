@@ -20,12 +20,13 @@
 
   // ---- textures: a description now, uploaded the first time it is drawn with ----
   function Tex(o) { this.data = o.data || null; this.image = o.image || null; this.w = o.w || 0; this.h = o.h || 0;
-    this.half = !!o.half; this.linear = !!o.linear; this.repeatS = !!o.repeatS; this.repeatT = !!o.repeatT; this.gl = null; this.id = null; }
+    this.half = !!o.half; this.linear = !!o.linear; this.repeatS = !!o.repeatS; this.repeatT = !!o.repeatT; this.mip = !!o.mip; this.gl = null; this.id = null; }
   Tex.prototype.dispose = function () { if (this.id) this.gl.deleteTexture(this.id); this.id = null; };
   // Numbers: RGBA bytes, or half floats (opt.half). Row 0 is at texture coordinate 0.
   G.data = function (data, w, h, opt) { opt = opt || {}; return new Tex({ data: data, w: w, h: h, half: opt.half, linear: opt.linear, repeatS: opt.repeat, repeatT: opt.repeat }); };
-  // A picture or a canvas: its top row is at texture coordinate 1. Smooth; opt.wrap repeats it left to right.
-  G.image = function (img, opt) { opt = opt || {}; return new Tex({ image: img, linear: true, repeatS: opt.wrap }); };
+  // A picture or a canvas: its top row is at texture coordinate 1. Smooth; opt.wrap repeats it left to right;
+  // opt.mip: smaller copies for where it is seen far off or at a slant (sides must be powers of two).
+  G.image = function (img, opt) { opt = opt || {}; return new Tex({ image: img, linear: true, repeatS: opt.wrap, mip: opt.mip }); };
 
   // ---- the context ----
   G.create = function (canvas) {
@@ -36,6 +37,7 @@
     var half = two ? null : gl.getExtension('OES_texture_half_float');
     if (!two) { gl.getExtension('OES_texture_half_float_linear'); }
     var parallel = gl.getExtension('KHR_parallel_shader_compile');
+    var aniso = gl.getExtension('EXT_texture_filter_anisotropic');
 
     var quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -55,6 +57,11 @@
       if (t.image) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, t.image);
       else if (t.half) gl.texImage2D(gl.TEXTURE_2D, 0, two ? gl.RGBA16F : gl.RGBA, t.w, t.h, 0, gl.RGBA, two ? gl.HALF_FLOAT : half.HALF_FLOAT_OES, t.data);
       else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, t.data);
+      if (t.mip) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      }
     }
 
     // The shaders are written in GLSL ES 1.0; on WebGL 2 these lines let them build as GLSL ES 3.0.
