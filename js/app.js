@@ -848,7 +848,7 @@
       S.frame = S.model.at(S.simT, R.cam.alt); R.apply(S.frame);
       btn.disabled = true; $('exportNote').textContent = 'Drawing… 0%';
       job(function (f) { $('exportNote').textContent = 'Drawing… ' + Math.round(f * 100) + '%'; }).then(function (info) {
-        $('exportNote').textContent = 'Saved ' + info.name + ' (' + info.width + ' × ' + info.height + ', ' + (info.bytes / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
+        $('exportNote').textContent = 'Saved ' + info.name + ' (' + info.width + ' × ' + info.height + ', ' + (info.bytes / 1048576).toFixed(1) + ' MB). ' + GC.savedWhere;
         GC.lastExport = info;
       }, function (e) { $('exportNote').textContent = 'Could not save: ' + e.message; GC.logError('Save picture: ' + e.message); })
         .then(function () { btn.disabled = false; S.dirty = true; resume(); });
@@ -879,7 +879,7 @@
       frame(0).then(function () { note.textContent = 'Encoding the video…'; return vid.finish(); }).then(function (blob) {
         var name = fileStem() + '_timelapse_' + W + 'x' + H + '.webm';
         GC.saveBlob(blob, name);
-        note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). Look in Downloads or Files.';
+        note.textContent = 'Saved ' + name + ' (' + W + ' × ' + H + ', ' + secs + ' s, ' + (blob.size / 1048576).toFixed(1) + ' MB). ' + GC.savedWhere;
       }).catch(function (e) { vid.abort(); note.textContent = 'Could not save the video: ' + e.message; GC.logError('Save video: ' + e.message); })
         .then(function () { $('cancelVideo').hidden = true; btn.disabled = false; S.simT = simT0; R.clock = S.clock = clock0; S.dirty = true; resume(); });
     }

@@ -50,6 +50,15 @@ enum Smoke {
         await pause(20)
         say("SHOOT clouds")
         await pause(10)
+        say("settings " + (await js(web, """
+            document.getElementById('gear').click();
+            await new Promise(function (r) { setTimeout(r, 1500); });
+            var b = document.getElementById('closeDrawer').getBoundingClientRect();
+            return JSON.stringify({ closeTop: b.top, closeBottom: b.bottom, savedWhere: GC.savedWhere });
+            """)))
+        say("SHOOT settings")
+        await pause(10)
+        _ = await js(web, "document.getElementById('closeDrawer').click(); return 'closed';")
         say("location " + (await js(web, """
             return await new Promise(function (done) {
               navigator.geolocation.getCurrentPosition(function (p) { done('ok ' + p.coords.latitude.toFixed(2) + ' ' + p.coords.longitude.toFixed(2)); },

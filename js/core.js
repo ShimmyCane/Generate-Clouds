@@ -59,6 +59,8 @@
     lat: function (y, z) { var n = Math.PI - 2 * Math.PI * y / (MERC_TS * Math.pow(2, z)); return GC.deg(Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))); }
   };
   // Save a file to the device: a link is clicked, and the object URL is freed a little later.
+  // In the iOS app (ios/App.swift sets gcApp) a sheet comes up and asks where to keep the file.
+  GC.savedWhere = window.gcApp ? 'Choose where to keep it.' : 'Look in Downloads or Files.';
   GC.saveBlob = function (blob, name) {
     var a = document.createElement('a'), url = URL.createObjectURL(blob);
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();

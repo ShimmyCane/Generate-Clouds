@@ -37,6 +37,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     // A web view would ask for the location a second time on the page's behalf, so the app answers the page itself.
     private static let locationShim = """
     (function () {
+      window.gcApp = true;    // the page words its "saved" message for the app
       var waiting = {}, next = 1;
       window.__gcLocation = function (id, ok, lat, lon, acc) {
         var w = waiting[id]; if (!w) return; delete waiting[id];
