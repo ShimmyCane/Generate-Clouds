@@ -57,7 +57,7 @@ enum Smoke {
               setTimeout(function () { done('no answer'); }, 25000);
             });
             """)))
-        say("motion permission " + (await js(web, "return await DeviceOrientationEvent.requestPermission();")))
+        say("motion permission " + (await js(web, "return await Promise.race([DeviceOrientationEvent.requestPermission(), new Promise(function (r) { setTimeout(function () { r('no answer in 20 s'); }, 20000); })]);")))
         say("storage launches before this one: " + (await js(web, "var n = +localStorage.getItem('smoke') || 0; localStorage.setItem('smoke', n + 1); return String(n);")))
         say("save " + (await js(web, "GC.saveBlob(new Blob(['hello']), 'smoke.txt'); return 'clicked';")))
         await pause(6)

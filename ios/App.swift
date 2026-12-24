@@ -56,14 +56,15 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
-        // Says who is asking when the page fetches weather and map tiles.
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        configuration.applicationNameForUserAgent = "Mobile/15E148 GenerateClouds/\(version)"
         configuration.userContentController.add(self, name: "gcLocation")
         configuration.userContentController.addUserScript(
             WKUserScript(source: Self.locationShim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         web = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
+        // The app names itself when the page fetches weather and map tiles: map servers refuse a nameless
+        // request from a page opened from a file, and their rules ask apps to say who they are.
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        web.customUserAgent = "GenerateClouds/\(version) (iOS app)"
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isOpaque = false
@@ -84,14 +85,14 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
 #endif
     }
 
-    private func openPage() {
+    private func openPage(_ address: URL? = nil) {
         guard let folder = Bundle.main.url(forResource: "web", withExtension: nil) else { return }
-        web.loadFileURL(folder.appendingPathComponent("index.html"), allowingReadAccessTo: folder)
+        web.loadFileURL(address ?? folder.appendingPathComponent("index.html"), allowingReadAccessTo: folder)
     }
 
     // iOS may end the page's process to free memory: start it again rather than leave a blank screen.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        openPage()
+        openPage(webView.url)
     }
 
     // MARK: links and saved files
@@ -134,10 +135,15 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     // MARK: motion sensors (the night sky page)
 
     // The person has already tapped "Point my phone" in the page: no second question.
+    // This one has no async form: written that way it compiles but is never called.
     func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
-                 initiatedByFrame frame: WKFrameInfo) async -> WKPermissionDecision {
+                 initiatedByFrame frame: WKFrameInfo,
+                 decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+#if SMOKE
+        Smoke.say("motion delegate called")
+#endif
         if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }    // the compass needs it
-        return .grant
+        decisionHandler(.grant)
     }
 
     // MARK: location

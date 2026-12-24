@@ -17,6 +17,7 @@ permissions:
 
 concurrency:
   group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   decide:
@@ -26,7 +27,9 @@ jobs:
       publish: ${{ steps.gate.outputs.publish }}
       version: ${{ steps.gate.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - id: gate
         name: Is this a new major version?
         env:
@@ -62,10 +65,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Build the app
         run: bash ios/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: GenerateClouds-${{ needs.decide.outputs.version }}
           path: dist/*.ipa
@@ -77,11 +82,12 @@ jobs:
           VERSION: ${{ needs.decide.outputs.version }}
         run: |
           set -euo pipefail
+          notes="Download the .ipa below and install it with Sideloadly. Steps: ios/README.md. Built from $GITHUB_SHA."
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" dist/*.ipa --clobber
+            gh release edit "v$VERSION" --notes "$notes"
           else
-            gh release create "v$VERSION" dist/*.ipa --target "$GITHUB_SHA" --title "Generate Clouds $VERSION for iOS" \
-              --notes "Download the .ipa below and install it with Sideloadly. Steps: ios/README.md."
+            gh release create "v$VERSION" dist/*.ipa --target "$GITHUB_SHA" --title "Generate Clouds $VERSION for iOS" --notes "$notes"
           fi
 
   # TEMPORARY: run the app in the iPhone simulator. Removed before this branch is merged.
@@ -90,7 +96,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Look inside the .ipa
         run: |
           xcodebuild -version

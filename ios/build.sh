@@ -79,7 +79,7 @@ xcrun actool "$WORK/Assets.xcassets" --compile "$APP" --platform "$SDK" --minimu
 
 sed "s/__VERSION__/$VERSION/g" "$ROOT/ios/Info.plist" > "$APP/Info.plist"
 [ "$SDK" = iphoneos ] || sed -i '' "s/iPhoneOS<\/string>/iPhoneSimulator<\/string>/" "$APP/Info.plist"
-/usr/libexec/PlistBuddy -c "Merge $WORK/icon.plist" "$APP/Info.plist"
+(cd "$WORK" && /usr/libexec/PlistBuddy -c "Merge icon.plist" "$APP/Info.plist")    # by name: the path may hold spaces
 plutil -lint "$APP/Info.plist"
 
 # A placeholder signature; Sideloadly replaces it with yours.
