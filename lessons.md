@@ -1,0 +1,50 @@
+# Lessons learned: Generate Clouds, 0.1 to 2.0
+
+What the history of this project teaches, across features. The detail for each feature is in `research/lessons.md`; the questions and answers are in `convo/`.
+
+## Asking and building
+- **Build first, then ask.** The first version came with its choices written down and questions under them. It was quicker to redirect than to specify.
+- **"Add a page" means the same app, another view.** A night page with its own renderer was quick to write and looked like a different app. Start from the engine that exists (0.10.0).
+- **A short complaint is a real fault.** "It froze", "why do I get this?" and "it's just too slow" each led to a cause no check had caught.
+- **The person's eyes and photographs beat a reading of the physics.** A photo of a windy dusk found a wrong number in the air model that a calculation using the same numbers could not.
+
+## The picture
+- **Measure before trusting.** Numbers tuned by eye were wrong by a third to ten times, and looked fine.
+- **Good enough is the goal.** One reference calculation, one simple fitted rule, then stop.
+- **A physically better rule can look worse.** Keep the old one and write down why.
+- **Tie a feature to what it really depends on** (the data, the time, the rain on that line of sight). Fixed masks look fake.
+- **A shared number changes in every place** (the air model lives in `js/sun.js` and in the shader).
+
+## Speed
+- **Measure how long the page is held, not only what it ends up showing.** A frozen page passed every check.
+- **Build only what a page needs.** The night page stopped compiling cloud code: 8 s held became under 1 s.
+- **Show something first, fetch later,** and draw the nearest thing the device already has.
+- **A light first build may drop lighting, not shapes,** or the swap looks like another sky.
+
+## Data
+- **A fallback must not invent the thing the page is about.** A failed forecast drew a cumulus sky over a clear city.
+- **"Now" is the place's own clock,** not UTC.
+- **Say what was not measured.** Made-up features stay labelled.
+
+## Testing
+- **Look at every picture.** Passing checks are not looking.
+- **When a change should change nothing, compare pixel by pixel.**
+- **Judge motion with frames over time.** A still hid a dotted lattice in the rain.
+- **Software rendering cannot settle real speed, heat or sensors.** Write those down as open device checks in `todo.md`.
+- **A test that passes on the wrong folder, or a baseline with the menus showing, proves nothing.** Check what was actually tested.
+
+## Working in the repository
+- **After a squash merge, start the branch again from `main`.**
+- **Test scripts stay out of the repo;** the notes keep the method and the numbers.
+- **The repo is public:** no home places, no photos sent in, no personal details.
+
+## The iOS app (2.0)
+- **A web page becomes an app with a thin shell.** The shell supplies only what a web view lacks: saving files, location, motion sensors, links that leave the page.
+- **A method in the wrong form can compile and never be called.** The motion permission method was written as `async`, which Apple does not offer for it. A reviewing agent caught it from the documentation; the build did not.
+- **A phone's safe areas do not exist in a desktop browser.** The settings close button sat under the status bar. Emulate the insets before calling a layout done.
+- **A page opened from a file does not say who it is to map servers.** The app names itself.
+- **No Mac is needed to build or try it.** GitHub's Mac compiles the app and can run it in a simulated iPhone, and the job log carries back what the app printed and small screenshots.
+
+## Testing with agents
+- **Give each agent a different job.** One read the native code and the workflow; one drove the packaged page as a phone. Each found a fault the other could not have, after the app had already compiled.
+- **An agent's finding is a claim.** Check it against the documentation or a run.

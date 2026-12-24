@@ -133,3 +133,11 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Testing:** software rendering builds the shader again at its first draw and has no background building, so its times say little about a real card. Background building was tested by faking the extension. Look at the pictures: three of these faults passed every automatic check.
 - **Older fault found on the way:** walking downhill left the camera in the air, so dragging turned into looking around.
 
+
+## iOS app for Sideloadly (2.0.0)
+- **Worked:** `swiftc` and `actool` in a 90-line script build an installable `.ipa` with no Xcode project. A temporary launch check in the GitHub job ran the app in the iPhone simulator and printed results and screenshots into the log, the only thing readable from a session that cannot download build files.
+- **Fault:** the motion permission delegate written as `async` compiled and would never have been called (found by a reviewing agent from Apple's documentation).
+- **Fault:** the drawer and the left and right edges ignored the safe areas; no desktop or headless render showed it until the insets were emulated.
+- **Design:** `file://` as in the browser (no local server); the location is answered by the app, so iOS asks once; the newest SDK needs the scene life cycle.
+- **Seen once:** one of eight simulator launches lost both the location answer and the share sheet; four logged launches after it passed. A slow runner is the guess, not proven.
+- **Not done:** a real iPhone or iPad, Sideloadly itself, the compass, heat, the silent switch.

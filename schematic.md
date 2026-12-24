@@ -42,6 +42,7 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
 | `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
 | `sky.html`, `css/sky.css`, `js/skyview/` | The night-sky page: the same engine, held the way the phone is (see below) |
+| `ios/`, `.github/workflows/ios.yml` | The iOS app: build script, native shell, the workflow that releases it (see below) |
 | `research/` | Background notes: clouds, light and colour, data sources, 3-D methods, one folder per natural effect, the night sky |
 
 ## From numbers to a sky (`js/skymodel.js`)
@@ -196,6 +197,15 @@ None of this changes the cloud page: five sample skies rendered the same, pixel 
 - **Settings:** what is shown, how dark the place is (countryside, town, city), time (now, ±12 hours, any date), place (where you are, the eight cities, latitude and longitude).
 - **One thing from the network:** the sky is computed on the device from files in the repo, and works opened straight from disk. Only the map underfoot asks OpenStreetMap for tiles (at most about 50 for a place), and only once someone looks down; that tells their servers roughly where the place is.
 - Data, frames and the compass method: `research/night-sky/05 night sky page.md`.
+
+## The iOS app (2.0.0)
+
+The same page files, copied into a native shell and installed with Sideloadly. The page is the same; it knows it is in the app only to word the "saved" message. Its controls keep clear of a phone's notch and rounded edges, held either way.
+
+- `ios/build.sh` copies `index.html`, `sky.html`, `css/`, `js/`, checks that every file the pages name is there, compiles `ios/App.swift` with `swiftc` (no Xcode project), and packs an `.ipa` signed for nobody.
+- `ios/App.swift` is a full-screen web view on `file://` and supplies what a web view lacks: the share sheet for saved pictures and video, the location, the motion sensors, links that open in Safari.
+- `.github/workflows/ios.yml` runs on a Mac at GitHub. A push to `main` publishes a release only when the version's first number has none yet (2.x, then 3.x). "Run workflow" builds at any time.
+- The app holds its own copy of the page, so a change reaches a phone only with a new build.
 
 ## Data and fallback
 

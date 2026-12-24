@@ -1,0 +1,91 @@
+# Builds the iOS app (.ipa for Sideloadly) from the page files.
+#
+# It fires on every MAJOR version: when main gets a GC.VERSION (js/core.js) whose first number has no release yet
+# (2.x.x, then 3.x.x, ...), it builds and publishes a release with the .ipa. Smaller changes do nothing.
+# To build at any other time: Actions -> iOS app -> Run workflow.
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+      publish: ${{ steps.gate.outputs.publish }}
+      version: ${{ steps.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: gate
+        name: Is this a new major version?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n "s/^ *GC\.VERSION = '\([0-9][0-9.]*\)';.*/\1/p" js/core.js)
+          [ -n "$version" ] || { echo "No version found in js/core.js"; exit 1; }
+          major=${version%%.*}
+          build=false
+          publish=false
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) build=true ;;
+            workflow_dispatch)
+              build=true
+              if [ "$GITHUB_REF" = refs/heads/main ]; then publish=true; fi ;;
+            push)
+              released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft | not) | .tag_name | select(startswith(\"v$major.\"))")
+              if [ -z "$released" ]; then build=true; publish=true; fi ;;
+          esac
+          echo "Version $version: build=$build publish=$publish"
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+  ipa:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build the app
+        run: bash ios/build.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: GenerateClouds-${{ needs.decide.outputs.version }}
+          path: dist/*.ipa
+          if-no-files-found: error
+      - name: Publish the release
+        if: needs.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes="Download the .ipa below and install it with Sideloadly. Steps: ios/README.md. Built from $GITHUB_SHA."
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/*.ipa --clobber
+            gh release edit "v$VERSION" --notes "$notes"
+          else
+            gh release create "v$VERSION" dist/*.ipa --target "$GITHUB_SHA" --title "Generate Clouds $VERSION for iOS" --notes "$notes"
+          fi
