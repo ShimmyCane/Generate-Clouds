@@ -99,6 +99,9 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     // MARK: links and saved files
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+#if SMOKE
+        Smoke.say("navigate \(action.request.url?.absoluteString.prefix(60) ?? "nil") download=\(action.shouldPerformDownload)")
+#endif
         if action.shouldPerformDownload { return .download }    // the page's "save picture" and "save video"
         if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme ?? "") {
             if action.targetFrame == nil || action.targetFrame?.isMainFrame == true {
@@ -118,11 +121,17 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(suggestedFilename)
         saving[ObjectIdentifier(download)] = file
+#if SMOKE
+        Smoke.say("download starts \(suggestedFilename)")
+#endif
         return file
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let file = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
+#if SMOKE
+        Smoke.say("download finished, already showing \(String(describing: presentedViewController))")
+#endif
         let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         share.popoverPresentationController?.sourceView = view    // iPad needs a place to point at
         share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -130,6 +139,9 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+#if SMOKE
+        Smoke.say("download failed \(error)")
+#endif
         saving.removeValue(forKey: ObjectIdentifier(download))
     }
 
@@ -173,6 +185,9 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+#if SMOKE
+        Smoke.say("location error \(error.localizedDescription) cached=\(String(describing: manager.location?.coordinate.latitude))")
+#endif
         answer(nil)
     }
 

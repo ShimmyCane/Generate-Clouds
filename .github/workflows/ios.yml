@@ -118,7 +118,7 @@ jobs:
           xcrun simctl install "$device" dist/simulator/GenerateClouds.app
           xcrun simctl privacy "$device" grant location app.generateclouds.ios
           xcrun simctl location "$device" set 34.0522,-118.2437
-          for run in 1 2; do
+          for run in 1 2 3 4; do
             echo "== launch $run"
             xcrun simctl launch --console-pty "$device" app.generateclouds.ios > run$run.log 2>&1 &
             pid=$!
@@ -131,6 +131,7 @@ jobs:
               sleep 1
             done
             grep -a "SMOKE" run$run.log || { echo "no output from the app"; tail -50 run$run.log; }
+            grep -a -i -E "present|download|WebContent|error" run$run.log | grep -v SMOKE | head -20 || true
             xcrun simctl terminate "$device" app.generateclouds.ios || true
           done
           for f in run1-*.png; do

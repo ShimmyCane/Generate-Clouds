@@ -37,3 +37,14 @@ What the history of this project teaches, across features. The detail for each f
 - **After a squash merge, start the branch again from `main`.**
 - **Test scripts stay out of the repo;** the notes keep the method and the numbers.
 - **The repo is public:** no home places, no photos sent in, no personal details.
+
+## The iOS app (2.0)
+- **A web page becomes an app with a thin shell.** The shell supplies only what a web view lacks: saving files, location, motion sensors, links that leave the page.
+- **A method in the wrong form can compile and never be called.** The motion permission method was written as `async`, which Apple does not offer for it. A reviewing agent caught it from the documentation; the build did not.
+- **A phone's safe areas do not exist in a desktop browser.** The settings close button sat under the status bar. Emulate the insets before calling a layout done.
+- **A page opened from a file does not say who it is to map servers.** The app names itself.
+- **No Mac is needed to build or try it.** GitHub's Mac compiles the app and can run it in a simulated iPhone, and the job log carries back what the app printed and small screenshots.
+
+## Testing with agents
+- **Give each agent a different job.** One read the native code and the workflow; one drove the packaged page as a phone. Each found a fault the other could not have, after the app had already compiled.
+- **An agent's finding is a claim.** Check it against the documentation or a run.

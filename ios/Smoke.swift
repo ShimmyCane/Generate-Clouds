@@ -4,7 +4,8 @@ import WebKit
 
 @MainActor
 enum Smoke {
-    static func say(_ text: String) { print("SMOKE: \(text)"); fflush(stdout) }
+    static let began = Date()
+    static func say(_ text: String) { print("SMOKE: [\(Int(Date().timeIntervalSince(began)))s] \(text)"); fflush(stdout) }
 
     static func start(_ controller: UIViewController, _ web: WKWebView) {
         Task { @MainActor in
@@ -70,7 +71,9 @@ enum Smoke {
         say("storage launches before this one: " + (await js(web, "var n = +localStorage.getItem('smoke') || 0; localStorage.setItem('smoke', n + 1); return String(n);")))
         say("save " + (await js(web, "GC.saveBlob(new Blob(['hello']), 'smoke.txt'); return 'clicked';")))
         await pause(6)
-        say("share sheet up: \(controller.presentedViewController is UIActivityViewController)")
+        say("share sheet up after 6 s: \(controller.presentedViewController is UIActivityViewController)")
+        await pause(14)
+        say("share sheet up after 20 s: \(controller.presentedViewController is UIActivityViewController)")
         controller.dismiss(animated: false)
         await pause(2)
         _ = await js(web, "document.querySelector('a.pageLink').click(); return 'go';")

@@ -1,5 +1,13 @@
 # Generate Clouds — todo
 
+## Added in 2.0.0: the iOS app, to confirm on a real iPhone (tried only in the simulator)
+- [ ] Sideloadly installs the `.ipa` from the release with your Apple ID, and it opens.
+- [ ] Night page, "Point my phone": no extra motion alert, the sky follows, and a known star or the Moon sits where it should (compass).
+- [ ] "Where I am": the location question comes once.
+- [ ] Save a picture and a time lapse: the sheet offers Save Image / Save to Files and the file is there.
+- [ ] Speed to the sharp picture and heat on your phone; iPad layout in both directions.
+- [ ] Thunder with the silent switch on and off; whether the screen dims while you hold it up to the sky.
+
 ## Added in 0.10.1: freeze fix and map underfoot (tested in software rendering)
 
 - [ ] Does the night page open without freezing on the computer that froze, and on the phone? Does the cloud page (which still builds the full shader) pause there too?
