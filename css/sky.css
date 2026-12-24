@@ -44,3 +44,5 @@ body.skyPage { background: #0b1830; }
 body.red .redLight { display: block; }
 
 @media (max-width: 700px) { .skyPage .bar { bottom: calc(96px + env(safe-area-inset-bottom)); } }
+/* sideways: the bar in the middle reaches under the map's credit, so the credit goes up under the title */
+@media (min-width: 701px) and (max-height: 500px) { .mapCredit { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }

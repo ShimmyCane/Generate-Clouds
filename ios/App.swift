@@ -62,8 +62,8 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
             WKUserScript(source: Self.locationShim, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         web = WKWebView(frame: UIScreen.main.bounds, configuration: configuration)
-        // The app names itself when the page fetches weather and map tiles: map servers refuse a nameless
-        // request from a page opened from a file, and their rules ask apps to say who they are.
+        // The app names itself when the page fetches weather and map tiles. A page opened from a file sends no
+        // address of its own, and the map's rules ask an app to say who it is.
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         web.customUserAgent = "GenerateClouds/\(version) (iOS app)"
         web.navigationDelegate = self
@@ -81,9 +81,6 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
         openPage()
-#if SMOKE
-        Smoke.start(self, web)
-#endif
     }
 
     private func openPage(_ address: URL? = nil) {
@@ -99,9 +96,6 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     // MARK: links and saved files
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-#if SMOKE
-        Smoke.say("navigate \(action.request.url?.absoluteString.prefix(60) ?? "nil") download=\(action.shouldPerformDownload)")
-#endif
         if action.shouldPerformDownload { return .download }    // the page's "save picture" and "save video"
         if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme ?? "") {
             if action.targetFrame == nil || action.targetFrame?.isMainFrame == true {
@@ -121,17 +115,11 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(suggestedFilename)
         saving[ObjectIdentifier(download)] = file
-#if SMOKE
-        Smoke.say("download starts \(suggestedFilename)")
-#endif
         return file
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let file = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
-#if SMOKE
-        Smoke.say("download finished, already showing \(String(describing: presentedViewController))")
-#endif
         let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
         share.popoverPresentationController?.sourceView = view    // iPad needs a place to point at
         share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -139,22 +127,16 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-#if SMOKE
-        Smoke.say("download failed \(error)")
-#endif
         saving.removeValue(forKey: ObjectIdentifier(download))
     }
 
     // MARK: motion sensors (the night sky page)
 
     // The person has already tapped "Point my phone" in the page: no second question.
-    // This one has no async form: written that way it compiles but is never called.
+    // Apple declares this one only with a completion handler: an async version would not match it.
     func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo,
                  decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
-#if SMOKE
-        Smoke.say("motion delegate called")
-#endif
         if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }    // the compass needs it
         decisionHandler(.grant)
     }
@@ -185,10 +167,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-#if SMOKE
-        Smoke.say("location error \(error.localizedDescription) cached=\(String(describing: manager.location?.coordinate.latitude))")
-#endif
-        answer(nil)
+        answer(manager.location)    // no fresh fix: the last known place, if there is one
     }
 
     private func answer(_ found: CLLocation?) {

@@ -139,4 +139,5 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Fault:** the motion permission delegate written as `async` compiled and would never have been called (found by a reviewing agent from Apple's documentation).
 - **Fault:** the drawer and the left and right edges ignored the safe areas; no desktop or headless render showed it until the insets were emulated.
 - **Design:** `file://` as in the browser (no local server); the location is answered by the app, so iOS asks once; the newest SDK needs the scene life cycle.
+- **Seen once:** one of eight simulator launches lost both the location answer and the share sheet; four logged launches after it passed. A slow runner is the guess, not proven.
 - **Not done:** a real iPhone or iPad, Sideloadly itself, the compass, heat, the silent switch.

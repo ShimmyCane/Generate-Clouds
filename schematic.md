@@ -200,7 +200,7 @@ None of this changes the cloud page: five sample skies rendered the same, pixel 
 
 ## The iOS app (2.0.0)
 
-The same page files, copied into a native shell and installed with Sideloadly. The page is not changed for the app.
+The same page files, copied into a native shell and installed with Sideloadly. The page is the same; it knows it is in the app only to word the "saved" message. Its controls keep clear of a phone's notch and rounded edges, held either way.
 
 - `ios/build.sh` copies `index.html`, `sky.html`, `css/`, `js/`, checks that every file the pages name is there, compiles `ios/App.swift` with `swiftc` (no Xcode project), and packs an `.ipa` signed for nobody.
 - `ios/App.swift` is a full-screen web view on `file://` and supplies what a web view lacks: the share sheet for saved pictures and video, the location, the motion sensors, links that open in Safari.

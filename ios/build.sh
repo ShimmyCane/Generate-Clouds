@@ -62,11 +62,9 @@ echo "== Page files (version $VERSION)"
 copy_web "$APP/web"
 
 echo "== Native shell"
-# EXTRA_SWIFT and SWIFT_FLAGS let a check add its own code to a test build; a normal build leaves both empty.
-# shellcheck disable=SC2086
 xcrun --sdk "$SDK" swiftc -sdk "$(xcrun --sdk "$SDK" --show-sdk-path)" -target "$TARGET" \
-  -swift-version 5 -O -parse-as-library -module-name GenerateClouds ${SWIFT_FLAGS:-} \
-  "$ROOT/ios/App.swift" ${EXTRA_SWIFT:-} -o "$APP/GenerateClouds"
+  -swift-version 5 -O -parse-as-library -module-name GenerateClouds \
+  "$ROOT/ios/App.swift" -o "$APP/GenerateClouds"
 
 echo "== Icon"
 sips -s format png "$ROOT/ios/icon.jpg" --out "$WORK/Assets.xcassets/AppIcon.appiconset/icon.png" >/dev/null
