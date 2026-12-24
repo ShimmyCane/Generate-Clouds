@@ -1,0 +1,137 @@
+# Builds the iOS app (.ipa for Sideloadly) from the page files.
+#
+# It fires on every MAJOR version: when main gets a GC.VERSION (js/core.js) whose first number has no release yet
+# (2.x.x, then 3.x.x, ...), it builds and publishes a release with the .ipa. Smaller changes do nothing.
+# To build at any other time: Actions -> iOS app -> Run workflow.
+name: iOS app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+      publish: ${{ steps.gate.outputs.publish }}
+      version: ${{ steps.gate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        name: Is this a new major version?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n "s/^ *GC\.VERSION = '\([0-9][0-9.]*\)';.*/\1/p" js/core.js)
+          [ -n "$version" ] || { echo "No version found in js/core.js"; exit 1; }
+          major=${version%%.*}
+          build=false
+          publish=false
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) build=true ;;
+            workflow_dispatch)
+              build=true
+              if [ "$GITHUB_REF" = refs/heads/main ]; then publish=true; fi ;;
+            push)
+              released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft | not) | .tag_name | select(startswith(\"v$major.\"))")
+              if [ -z "$released" ]; then build=true; publish=true; fi ;;
+          esac
+          echo "Version $version: build=$build publish=$publish"
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+  ipa:
+    needs: decide
+    if: needs.decide.outputs.build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the app
+        run: bash ios/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GenerateClouds-${{ needs.decide.outputs.version }}
+          path: dist/*.ipa
+          if-no-files-found: error
+      - name: Publish the release
+        if: needs.decide.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/*.ipa --clobber
+          else
+            gh release create "v$VERSION" dist/*.ipa --target "$GITHUB_SHA" --title "Generate Clouds $VERSION for iOS" \
+              --notes "Download the .ipa below and install it with Sideloadly. Steps: ios/README.md."
+          fi
+
+  # TEMPORARY: run the app in the iPhone simulator. Removed before this branch is merged.
+  launch:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look inside the .ipa
+        run: |
+          xcodebuild -version
+          bash ios/build.sh
+          unzip -l dist/*.ipa | head -80
+          mkdir look && cd look && unzip -q ../dist/*.ipa
+          plutil -p Payload/GenerateClouds.app/Info.plist
+          lipo -info Payload/GenerateClouds.app/GenerateClouds
+          xcrun vtool -show-build Payload/GenerateClouds.app/GenerateClouds
+          codesign -dv Payload/GenerateClouds.app 2>&1
+          ls -l ../dist
+      - name: Run it in the simulator
+        run: |
+          SWIFT_FLAGS="-D SMOKE" EXTRA_SWIFT="$PWD/ios/Smoke.swift" bash ios/build.sh --simulator
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; r=sorted(k for k in d if ".iOS-" in k and any("iPhone" in x["name"] for x in d[k]))[-1]; print([x for x in d[r] if "iPhone" in x["name"]][0]["udid"])')
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl list devices booted
+          xcrun simctl install "$device" dist/simulator/GenerateClouds.app
+          xcrun simctl privacy "$device" grant location app.generateclouds.ios
+          xcrun simctl location "$device" set 34.0522,-118.2437
+          for run in 1 2; do
+            echo "== launch $run"
+            xcrun simctl launch --console-pty "$device" app.generateclouds.ios > run$run.log 2>&1 &
+            pid=$!
+            shot=0
+            for i in $(seq 1 1000); do
+              n=$(grep -c "SMOKE: SHOOT" run$run.log || true)
+              if [ "$n" -gt "$shot" ]; then shot=$n; xcrun simctl io "$device" screenshot run$run-$shot.png; fi
+              if grep -q "SMOKE: END" run$run.log; then break; fi
+              if ! kill -0 $pid 2>/dev/null; then break; fi
+              sleep 1
+            done
+            grep -a "SMOKE" run$run.log || { echo "no output from the app"; tail -50 run$run.log; }
+            xcrun simctl terminate "$device" app.generateclouds.ios || true
+          done
+          for f in run1-*.png; do
+            sips -Z 640 -s format jpeg -s formatOptions 50 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "IMG-BEGIN ${f%.png}"
+            base64 -b 160 -i "${f%.png}.jpg"
+            echo "IMG-END"
+          done
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head
+          grep -q "SMOKE: END" run1.log
