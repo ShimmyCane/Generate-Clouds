@@ -20,6 +20,8 @@
   var MIN_SCALE = 0.2, SCALE_KEY = 'gc.scale';
   R.cam = { yaw: 0, pitch: 15, fov: 70, alt: 0.002, x: 0, z: 0 };     // x east, z south, km from the chosen place
   R.scale = GC.clamp(+GC.store.get(SCALE_KEY, 0.5) || 0.5, MIN_SCALE, 1); R.ok = false; R.frames = 0; R.busy = false;
+  R.look = null;                                     // {r, u, f} in the shader's frame: the camera held as a phone is (js/skyview/scene.js); null: cam.yaw and cam.pitch
+  R.saveScale = true;                               // remember the size found for this device (the cloud page's; other pages leave it alone)
   R.front = null; R.holdQuick = false;            // the clouds' moving edge [x, z, km], and drawing with the light shader while they move in
   R.full = false; R.frameMs = 0;                    // the full shader is in use; how long the last frame took the graphics card (0 = not known)
 
@@ -53,7 +55,7 @@
       uTerr: v4(), uCity: { value: new G.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new G.Vector2(0, 1) },
       uCmix: { value: 0 }, uRag: { value: 0 }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
-      uStars: { value: null }, uStarsOn: { value: 0 }, uSat: { value: null }, uSatW: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
+      uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
       uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() }
     };
@@ -124,8 +126,11 @@
   R.setStars = function (cv) {
     if (starsTex) starsTex.dispose();
     starsTex = G.image(cv, { wrap: true });
-    U.uStars.value = starsTex; R.starsOn = 1;
+    U.uStars.value = starsTex; R.starsOn = 1; R.starsEq = 0;
   };
+  // The same, but drawn in right ascension (across) and declination (up): then setStarFrame says where the sky is now.
+  R.setStarsEq = function (cv) { R.setStars(cv); R.starsEq = 1; };
+  R.setStarFrame = function (x, y, z) { U.uStarAx.value.set([x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]]); };
   // The satellite cloud cover of the whole Earth (js/weather.js): 720 x 360, north at the top, red = cover.
   var satTex = null;
   R.setSat = function (cv) {
@@ -148,6 +153,7 @@
     var y = GC.rad(R.cam.yaw), p = GC.rad(R.cam.pitch);
     var f = [Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)], r = [Math.cos(y), 0, Math.sin(y)];
     var u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+    if (R.look) { f = R.look.f; r = R.look.r; u = R.look.u; }
     return { f: f, r: r, u: u, tan: Math.tan(GC.rad(R.cam.fov) / 2), aspect: canvas.clientWidth / Math.max(canvas.clientHeight, 1) };
   };
   // The direction (x east, y up, z south) through a point on the canvas, given in CSS pixels from its top left.
@@ -212,7 +218,7 @@
     var s = R.scale;
     if (ms > 45 && s > MIN_SCALE) s = Math.max(MIN_SCALE, s * Math.max(0.6, Math.sqrt(33 / ms)));
     else if (ms < 24 && s < R.q.maxScale) s = Math.min(R.q.maxScale, s * 1.1);
-    if (s !== R.scale) { R.scale = s; R.resize(); GC.store.set(SCALE_KEY, Math.round(s * 100) / 100); }
+    if (s !== R.scale) { R.scale = s; R.resize(); if (R.saveScale) GC.store.set(SCALE_KEY, Math.round(s * 100) / 100); }
   };
 
   // ---------- the two shaders, and the card's pace ----------
@@ -251,6 +257,7 @@
     var f = new G.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p));
     var r = new G.Vector3(Math.cos(y), 0, Math.sin(y));
     U.uCamF.value.copy(f); U.uCamR.value.copy(r); U.uCamU.value.crossVectors(r, f);
+    if (R.look) { var L = R.look; U.uCamF.value.set(L.f[0], L.f[1], L.f[2]); U.uCamR.value.set(L.r[0], L.r[1], L.r[2]); U.uCamU.value.set(L.u[0], L.u[1], L.u[2]); }
     U.uTanFov.value = Math.tan(GC.rad(R.cam.fov) / 2); U.uAlt.value = R.cam.alt;
     U.uFar.value = 260 + 14 * R.cam.alt;
   }
@@ -266,7 +273,7 @@
     U.uReg2.value.set(F.regionMix * R.region2On, 1125, 0, 0);
     var lat0 = GC.clamp(R.place.lat - R.cam.z / 111.19, -89.9, 89.9), lon0 = R.place.lon + R.cam.x / (111.19 * Math.max(Math.cos(GC.rad(R.place.lat)), 0.05));
     U.uWorldP.value.set(GC.rad(lat0), GC.rad(lon0), R.worldOn);
-    U.uSatW.value = R.satW || 0; U.uStarsOn.value = R.starsOn ? 1 : 0; U.uOsmOn.value = R.osmOn ? 1 : 0;
+    U.uSatW.value = R.satW || 0; U.uStarsOn.value = R.starsOn ? 1 : 0; U.uStarEq.value = R.starsOn && R.starsEq ? 1 : 0; U.uOsmOn.value = R.osmOn ? 1 : 0;
     U.uWindOn.value = R.windOn ? (R.windW || 0) : 0; U.uWindT.value = R.windT || 0;
     U.uClock.value = performance.now() / 1000;      // wall-clock seconds: the stars twinkle in any view
     U.uSea.value.set(F.sea[0], R.clock, F.sea[1], F.sea[2]);

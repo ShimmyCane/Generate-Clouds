@@ -39,7 +39,7 @@
 
   GC.Phenomena.register({
     id: 'moon', name: 'The Moon and moonlight',
-    uniforms: { uMoon: 'vec4', uMoonE: 'vec4', uMoonDir: 'vec3', uMoonUp: 'vec3', uMoonRight: 'vec3', uMoonCol: 'vec3', uMoonMS: 'vec3', uKeyDir: 'vec3' },
+    uniforms: { uMoon: 'vec4', uMoonE: 'vec4', uMoonDir: 'vec3', uMoonUp: 'vec3', uMoonRight: 'vec3', uMoonCol: 'vec3', uMoonMS: 'vec3', uKeyDir: 'vec3', uMoonSun: 'vec3' },
     // uMoon: x disc radiance of a lit pixel (0: no disc), y cos(4 x radius) (the area the disc code looks at), z radius (rad), w the Moon's share of the sky light (0 by day)
     // uMoonE: x earthshine radiance, y the Moon's axis angle on the disc (rad), z star-light lost to moonlight (magnitudes), w halo / veil strength 0..1
     // uMoonDir, uMoonUp (towards the zenith), uMoonRight (the observer's right): the disc's frame. uMoonCol: the Moon's light in sun units (22 x irr x GAIN_SKY x tint). uMoonMS: Atmo.ms for the Moon's height.
@@ -92,7 +92,7 @@ vec4 moonHalo(vec3 rd) {
       if (edge > 0.0) {
         float z = sqrt(max(1.0 - rr * rr, 0.0));
         vec3 n = xy.x * uMoonRight + xy.y * uMoonUp - z * uMoonDir;      // the surface turned towards us
-        float mu0 = max(dot(n, uSunDir), 0.0);                           // lit by the true Sun: the phase and the crescent's tilt come out of this
+        float mu0 = max(dot(n, uMoonSun), 0.0);                           // lit by the true Sun: the phase and the crescent's tilt come out of this
         float shape = 2.0 * mu0 / (mu0 + z + 0.001);                     // Lommel-Seeliger: flat at full phase, no limb darkening
         float ca = cos(uMoonE.y); float sa = sin(uMoonE.y);
         vec2 pm = vec2(ca * xy.x - sa * xy.y, sa * xy.x + ca * xy.y);    // the Moon's own frame, north up
@@ -147,7 +147,8 @@ vec4 moonHalo(vec3 rd) {
         uMoonDir: mn.dir, uMoonUp: mn.up, uMoonRight: mn.right,
         uMoonCol: [22 * k * Moon.TINT[0], 22 * k * Moon.TINT[1], 22 * k * Moon.TINT[2]],
         uMoonMS: GC.Atmo.ms(mn.dir),
-        uKeyDir: m.keyDir
+        uKeyDir: m.keyDir,
+        uMoonSun: m.trueSun
       };
     },
 

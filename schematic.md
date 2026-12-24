@@ -2,7 +2,7 @@
 
 **Track: B. Studio design** (a 3-D sky study and backdrop maker for renderings). Palette: sky-blue ink on cloud-white paper, because the subject is the sky. Panels collapsible, open on a large screen, closed on a phone.
 
-Status: 0.9.17 (2026-12-23). Faster loading and drawing, and a new opening (see below). Headless-tested with made-up weather replies and software rendering. Speed not yet measured on a real device.
+Status: 0.10.0 (2026-12-23). New: a night-sky page that follows the phone (see below); tested headless with made-up sensor readings, not yet on a real phone. 0.9.17: faster loading and drawing, and a new opening (see below). Headless-tested with made-up weather replies and software rendering. Speed not yet measured on a real device.
 
 ## Purpose
 
@@ -41,7 +41,8 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/notes.js` | Notes for improvement (device first, merged with the database) |
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
 | `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
-| `research/` | Four notes: clouds, light and colour, data sources, 3-D methods |
+| `sky.html`, `css/sky.css`, `js/skyview/` | The night-sky page: the same engine, held the way the phone is (see below) |
+| `research/` | Background notes: clouds, light and colour, data sources, 3-D methods, one folder per natural effect, the night sky |
 
 ## From numbers to a sky (`js/skymodel.js`)
 
@@ -171,6 +172,26 @@ Any touch, key or wheel skips to the end. "Reduce motion" on the device skips st
 
 **What loads when.** `index.html` lists only what the first picture needs. The Earth picture, stars, map colours, city climate, notes and video are fetched after the first picture or on first use (`GC.need` in `js/core.js`). No library is loaded: `js/gl.js` replaces three.js.
 
+## Night sky page (0.10.0)
+
+`sky.html`, opened from ⚙️ on the cloud page. It shows what a cloudless night would show from a place, and follows the phone as it is pointed at the sky.
+
+**One engine.** The picture is drawn by the cloud page's code: the sky model is given clear, dry air, and `js/shader.js` draws the sky, ground, Sun, twilight, Moon, Milky Way and planets as it does on the cloud page, with the same buttons and panels around it. What the night page adds:
+
+- `js/skyview/scene.js`: gives the renderer the camera the phone is held at (`Renderer.look`, roll included) and a picture of every catalogued star in right ascension and declination, which the shader turns into place each frame (`uStarEq`, `uStarAx`). So one picture serves every place and moment, and hills hide stars.
+- `js/skyview/overlay.js`: the lines and names, in the same flat projection as the shader, so they sit on their stars (measured within about 2 px).
+- "Daylight" off is the engine's `hideSun`: the light of a Sun well below the horizon, with the Moon's phase still from the true Sun.
+
+None of this changes the cloud page: five sample skies rendered the same, pixel for pixel, before and after.
+
+- **Pointing:** "Point my phone" uses the motion sensors and compass; "Just look around" is drag and pinch. Dragging sideways while pointing lines the compass up.
+- **Shown:** stars to magnitude 6 in their colours, the 88 constellations (lines and names), bright star names, planets, the Moon with its phase, the Sun, the Milky Way, Messier galaxies, nebulae and clusters, meteor shower radiants, and as options a grid with the Sun's path and the equator, a see-through ground, and a red night light.
+- **Daylight:** on, the sky is blue by day and coloured at dusk, from the cloud page's air model. Off, the Sun and daylight go and the stars behind them show.
+- **Find** (anything, with an arrow that leads the phone to it), **Tonight** (sunset, dark hours, Moon, planets, showers), and a tap on anything names it, with rise or set time.
+- **Settings:** what is shown, how dark the place is (countryside, town, city), time (now, ±12 hours, any date), place (where you are, the eight cities, latitude and longitude).
+- **No network:** everything is computed on the device from files in the repo. It works opened straight from disk.
+- Data, frames and the compass method: `research/night-sky/05 night sky page.md`.
+
 ## Data and fallback
 
 **Show first, fetch when quiet (0.9.16).** The page asks nothing of the weather service as it opens. It draws what is on the device, then fetches after 4 s with no touch, counted from the first sharp picture, and swaps the new sky in without moving the view. A drag or a walk across the land keeps the weather and fetches for the new point the same way. A sky chosen by hand (place, time, Generate) is fetched at once, with any saved copy shown meanwhile. The sea and the cloud grid round the place arrive after the forecast; the wind over the Earth and the wide grid are asked for only when the camera is high.
@@ -208,7 +229,7 @@ Dates more than 85 days back use the archive service (no upper winds, CAPE or ai
 
 ## Test hooks
 
-`GC.debug()` (state as numbers), `GC.usePreset(id)`, `GC.loadSky()`, `index.html#atlas=<id>`.
+`GC.debug()` (state as numbers), `GC.usePreset(id)`, `GC.loadSky()`, `index.html#atlas=<id>`. Night sky page: `GC.skyDebug()`; sensors are faked by sending `deviceorientationabsolute` events.
 
 ## What it is not (known limits)
 
@@ -218,5 +239,6 @@ Dates more than 85 days back use the archive service (no upper winds, CAPE or ai
 - Tornadoes, waterspouts and microbursts are drawn from descriptions and placed by hand.
 - Close-up detail is generated noise, not a simulation of real turbulence; at the deepest zoom, edges show some grain.
 - "Skies right now" covers 72 cities, not the whole world; a storm elsewhere is not listed.
+- Night sky page: no satellites, comets or asteroids; no hills or buildings on the horizon; no refraction; the compass is only as good as the phone's (10° or more off near metal).
 - Pictures are 8-bit PNG backdrops, not HDR light sources.
 - The live weather link has not been exercised yet (see `convo/convo v0.1.md`).

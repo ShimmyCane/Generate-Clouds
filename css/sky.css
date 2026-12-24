@@ -1,0 +1,44 @@
+/* Generate Clouds, night sky page. The look is the cloud page's (css/style.css); here only what this page adds. */
+body.skyPage { background: #0b1830; }
+.skyPage #sky { background: linear-gradient(#0b1830, #243a63); }
+#over { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; touch-action: none; cursor: grab; }
+
+.skyPage .hud small { display: block; font-weight: 600; color: var(--deep); }
+.note { position: fixed; left: 50%; transform: translateX(-50%); top: calc(126px + env(safe-area-inset-top)); z-index: 16; width: max-content; max-width: min(360px, calc(100vw - 24px));
+  background: rgba(248, 251, 255, 0.95); border: 2px solid var(--ink); border-radius: 14px; padding: 6px 10px; font-size: 14px; font-weight: 700; line-height: 1.35; text-align: center; }
+.note .chip { display: block; margin: 6px auto 0; }
+
+.skyPage .bar { left: 50%; right: auto; transform: translateX(-50%); width: min(440px, calc(100vw - 24px)); }
+.skyTools { display: flex; gap: 6px; }
+.skyTools .chip { flex: 1; min-width: 0; min-height: 56px; padding: 0 2px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 12px; }
+.skyTools .chip span { font-size: 19px; line-height: 1.1; }
+
+.panel.info { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 35; width: min(360px, calc(100vw - 24px)); margin: 0; padding: 10px 14px 12px; }
+.info h2 { margin: 0 52px 2px 0; font-size: 19px; }
+.info p { margin: 2px 0; font-size: 14px; }
+.info .x { position: absolute; right: 8px; top: 8px; }
+.info .find { margin-top: 10px; }
+.skyPage .panel.info { margin-top: 0; }
+
+.panel.sheet { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 35; width: min(420px, calc(100vw - 24px)); margin: 0;
+  max-height: 74vh; display: flex; flex-direction: column; }
+.sheet .panelHead { flex: none; cursor: default; padding: 4px 4px 4px 14px; }
+.sheet .panelBody { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sheet input[type="search"] { width: 100%; }
+.line { margin: 0; font-weight: 700; }
+.list { list-style: none; margin: 8px 0 0; padding: 0; }
+.list button { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; border: 2px solid var(--ink); border-radius: 12px;
+  background: #fff; color: var(--ink); font: 700 15px system-ui, sans-serif; cursor: pointer; padding: 4px 10px; margin-bottom: 6px; }
+.list button span { flex: none; max-width: 55%; }
+.list button small { font-weight: 600; color: var(--deep); font-size: 12px; text-align: right; }
+
+.start { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 12, 28, 0.35); }
+.startBox { width: min(360px, 100%); margin: 0; }
+.startBox .panelHead { cursor: default; }
+.startBox p { margin: 0 0 4px; font-size: 14px; }
+
+/* red night light: everything on the page through a red filter, which spares the eyes' night sight */
+.redLight { display: none; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: #ff2a14; mix-blend-mode: multiply; }
+body.red .redLight { display: block; }
+
+@media (max-width: 700px) { .skyPage .bar { bottom: calc(96px + env(safe-area-inset-bottom)); } }

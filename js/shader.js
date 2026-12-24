@@ -69,6 +69,8 @@ uniform vec4 uSea2;              // wave frequency rad/m (0 = from the wind), ti
 uniform vec3 uWorldP;            // camera column: latitude, longitude (radians), world map ready 0 or 1
 uniform sampler2D uStars;        // the bright stars now: north at the left and right edges, zenith at the top, 2048 x 1024
 uniform float uStarsOn;          // 1 when the star picture is loaded
+uniform float uStarEq;           // 1: the star picture is in RA and Dec (the night sky page), and uStarAx turns a view direction into it
+uniform vec3 uStarAx[3];         // the x, y and z axes of the view, as equatorial (J2000) vectors
 uniform sampler2D uSat;          // cloud cover of the whole Earth from a satellite picture, 720 x 360, north at the top, red = cover
 uniform float uSatW;             // how much the satellite cover counts: 0 near the ground, 1 from space
 uniform sampler2D uOsm;          // ground colours from map tiles, on the fine map's grid (row 0 = north)
@@ -363,8 +365,15 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   return vec4(S * a, 1.0 - a);
 }
 
-// the bright stars from the star picture (see js/stars.js): the ray's azimuth across, its altitude up
+// the bright stars from the star picture (see js/stars.js): the ray's azimuth across, its altitude up.
+// With uStarEq (js/skyview/scene.js): right ascension across and declination up, so one picture serves every place and moment.
+// There each star's brightness is stored as its square root, so faint stars keep their steps in 8 bits.
 vec3 starMap(vec3 rd) {
+  if (uStarEq > 0.5) {
+    vec3 q = uStarAx[0] * rd.x + uStarAx[1] * rd.y + uStarAx[2] * rd.z;
+    vec3 c = texture2D(uStars, vec2(fract(atan(q.y, q.x) / (2.0 * PI) + 1.0), asin(clamp(q.z, -1.0, 1.0)) / PI + 0.5)).rgb;
+    return c * c * 3.96;      // as it should look after exposure: main() divides that out
+  }
   float az = atan(rd.x, -rd.z); float alt = asin(clamp(rd.y, -1.0, 1.0));
   // each star flickers at its own rate and phase (the phase comes from its direction), 70% to 100% brightness
   float tw = 0.85 + 0.15 * sin(uClock * (1.6 + 0.8 * fract(sin(dot(rd, vec3(12.9, 78.2, 37.7))) * 43758.5)) + 60.0 * dot(rd, vec3(0.37, 0.61, 0.71)));
@@ -815,8 +824,9 @@ void main() {
     // the disc, never much under two pixels wide: half a degree is about one pixel while the picture is coarse, and showed as a square
     bg += trans * uSunI * 60.0 * smoothstep(cos(max(0.009, 2.2 * uPix)), cos(max(0.0045, 0.8 * uPix)), mu);
     float tSt = 0.13 * uMoonE.z;                                       // the Moon hides the faint stars (uMoonE.z: magnitudes lost; 0 without a Moon)
-    bg += trans * stars(rd) * uNight * 0.012 * exp(-0.9 * uMoonE.z);
-    bg += trans * max(starMap(rd) - tSt, 0.0) / (1.0 - tSt) * uNight * 0.9 * uStarsOn;
+    bg += trans * stars(rd) * uNight * 0.012 * exp(-0.9 * uMoonE.z) * (1.0 - uStarEq);      // the made-up faint stars; not among catalogued ones
+    if (uStarEq > 0.5) bg += trans * starMap(rd) * uNight * exp(-0.14 * uMoonE.z) * uStarsOn / max(uExposure, 1.0);     // bright stars stay bright however the exposure sits
+    else bg += trans * max(starMap(rd) - tSt, 0.0) / (1.0 - tSt) * uNight * 0.9 * uStarsOn;
     bg += uNight * vec3(0.00016, 0.00026, 0.00060) * (0.6 + 0.4 * (1.0 - max(rd.y, 0.0)));
   }
   float tMax = tG > 0.0 ? tG : 1.0e9;

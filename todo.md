@@ -1,5 +1,14 @@
 # Generate Clouds — todo
 
+## Added in 0.10.0: the night-sky page, to confirm on a real phone (tested with made-up sensor readings only)
+
+- [ ] The night page now runs the full sky engine: is it smooth and steady while pointing (no jitter or lag), and does the phone stay cool? ("Light" picture quality in ⚙️ on the cloud page also lightens its star picture.)
+- [ ] Are the stars the right brightness, moonlit and moonless?
+- [ ] iPhone: the permission question appears on "Point my phone"; the sky follows; a known star or the Moon sits where it should. Try starting with the phone already pointing up, and turning to landscape.
+- [ ] Android: the same. Note how far off the compass is before lining it up by dragging.
+- [ ] Readable outdoors at night; is the red light dim enough?
+- [ ] "City" hides the Milky Way almost entirely; do the three darkness choices match what you see?
+
 ## Added in 0.9.17, to confirm on a real device (speed was measured in software rendering only)
 - [ ] Time to the first picture and to the full picture, on the phone and on a computer. On Windows the full shader can take much longer to build; watch whether the page stops while it does.
 - [ ] The opening: place name, sun, clouds moving in, effects, pause. Are 6 s for the clouds and 30 s of rest right?

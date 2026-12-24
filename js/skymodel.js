@@ -216,7 +216,9 @@
     var flashy = lowKey === 'cumulonimbus' || !!ov.lightning;
 
     // ----- the reading -----
-    var sp = GC.Sun.pos(utcMs, place.lat, place.lon);
+    // ov.hideSun: the sky as it would be with no Sun (the night sky page, "Daylight" off). Everything else stays where it is.
+    function sunPos(t) { var q = GC.Sun.pos(t, place.lat, place.lon); return ov.hideSun && q.el > -25 ? { el: -25, az: q.az } : q; }
+    var sp = sunPos(utcMs);
     R.push({ icon: '☀️', head: 'Sun', text: (sp.el >= 0 ? Math.abs(sp.el).toFixed(0) + '° above' : Math.abs(sp.el).toFixed(0) + '° below') + ' the horizon, toward ' + GC.compass(sp.az) + ' (' + Math.round(sp.az) + '°). ' + GC.Sun.phase(sp.el) + '.' });
     if (covLow > 0.02) R.push({ icon: '☁️', head: 'Low: ' + lowT.name + (lowForm ? ' ' + lowForm : ''), text: pct(covLow) + ' of the sky' + mixNote + ', from ' + km(lowBase) + ' to ' + km(lowTop) + '. Why this type: ' + why + (lowForm ? '. Why this form: ' + lowFormWhy : '') + '. Base height: air ' + wx.t.toFixed(0) + '°C and dew point ' + td.toFixed(0) + '°C are ' + spread.toFixed(0) + '° apart, × 125 m ≈ ' + km(0.125 * spread) + '.' });
     else R.push({ icon: '☁️', head: 'Low', text: 'No low cloud in the data.' });
@@ -250,7 +252,7 @@
 
     var moonSky = null;
     model.at = function (simT, camAlt) {
-      var ms = utcMs + simT * 1000, p = GC.Sun.pos(ms, place.lat, place.lon), s = GC.Sun.dir(p), f = simT / 3600;
+      var ms = utcMs + simT * 1000, p = sunPos(ms), s = GC.Sun.dir(p), f = simT / 3600;
       var cl = ov.low != null ? covLow : clamp(covLow + (nxt.low - wx.low) * f, 0, 1);
       var cm = !midOn ? 0 : ov.mid != null ? covMid : clamp(covMid + (nxt.mid - wx.mid) * f, 0, 1);
       cm = Math.min(cm, midCap);
@@ -297,7 +299,8 @@
       var scene = lum(amb) + 0.035 * lum(sun0) * (0.15 + up) + 0.0012;
       var fall = Math.exp(-(camAlt || 0) / 6);
       var exposure = clamp(0.26 / scene, 0.35, 110);
-      phCtx.moon = { mn: mn, wm: wm, keyDir: keyDir, moonC: LM && LM.sunC, ch: ch, cl: cl, cm: cm, exposure: exposure, night: night };   // for js/phenomena/moon.js
+      phCtx.moon = { mn: mn, wm: wm, keyDir: keyDir, moonC: LM && LM.sunC, ch: ch, cl: cl, cm: cm, exposure: exposure, night: night,
+        trueSun: ov.hideSun ? GC.Sun.dir(GC.Sun.pos(ms, place.lat, place.lon)) : s };   // for js/phenomena/moon.js (the phase comes from where the Sun really is)
       phCtx.frameMs = ms;                                                    // the moment of this frame (the planets and the Milky Way move with it)
       var ph = GC.Phenomena.frame(phState, phCtx, simT);
       // Rain uses the cloud up: through the hour, heavy rain thins the low cloud and the rain cells shrink; a strong wind carries the cell away sooner. New cells come back toward the next hour.
