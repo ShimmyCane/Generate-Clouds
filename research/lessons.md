@@ -141,3 +141,14 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Design:** `file://` as in the browser (no local server); the location is answered by the app, so iOS asks once; the newest SDK needs the scene life cycle.
 - **Seen once:** one of eight simulator launches lost both the location answer and the share sheet; four logged launches after it passed. A slow runner is the guess, not proven.
 - **Not done:** a real iPhone or iPad, Sideloadly itself, the compass, heat, the silent switch.
+
+## Cloud shapes, weather patterns and the Earth view (2.1.0)
+- **Worked:** testing one part of the cloud function at a time (no erosion, no warp, short light steps) before changing anything. It named the cause; guessing would have tuned the wrong part.
+- **Worked:** one rule for all shapes: each takes over a cloud layer, everything else (light, air, export) is shared.
+- **Fault:** a cloud with its base near the ground made the march take tiny steps and stop short of 5 km. A shaped cloud now sets its own least step.
+- **Fault:** a drift that varied with latitude, multiplied by the day number, sheared the weather map into stripes. Keep large clocks small, and never let a speed times a long time vary across a picture.
+- **Did not work:** storms as thin spiral lines; they read as scratches. A comma needs a filled head, a clear ring around it and bands that follow the spiral.
+- **Did not work:** billows drawn as long rows seen face on (they read as stripes). A curl shows only side on, so make the row thin front to back.
+- **Agents:** research, the workflow and the testing ran beside the drawing work, each with its own files. Their findings were checked before use.
+- **Not done:** a real device, a real graphics card, the primary papers (blocked here), the satellite picture.
+

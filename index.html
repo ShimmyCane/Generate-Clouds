@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Generate Clouds</title>
-<link rel="stylesheet" href="css/style.css?v=2.0.0">
+<link rel="stylesheet" href="css/style.css?v=2.1.0">
 </head>
 <body data-panels="on">
 <div class="loadBar" id="loadBar" role="status" aria-label="Loading" hidden></div>
@@ -94,7 +94,7 @@
     </button>
     <div class="panelBody" id="reading-body">
       <ul class="reading" id="reading"></ul>
-      <p class="hint"><b>What this is not:</b> a photograph of the real place. The amounts, heights, wind, sun and haze follow the data. The exact shape of each cloud is generated. The ground is a coarse height map (one point every 5 km) with made-up small relief, so coasts and hills are in roughly the right place and nothing more; buildings and trees are not drawn.</p>
+      <p class="hint"><b>What this is not:</b> a photograph of the real place. The amounts, heights, wind, sun and haze follow the data. The exact shape of each cloud is generated. The weather patterns seen from high up, away from the place, are made-up (storms and belts placed by chance), unless the line at the top says it is a satellite picture. The ground is a coarse height map (one point every 5 km) with made-up small relief, so coasts and hills are in roughly the right place and nothing more; buildings and trees are not drawn.</p>
     </div>
   </section>
 
@@ -132,6 +132,18 @@
         <button class="chip" data-feature="" type="button">Clear it</button>
       </div>
       <p class="hint" id="mkNote">A funnel or microburst is placed 5 to 9 km ahead of where you are looking. Press play to see it move.</p>
+      <p class="hint">Clouds of one shape, placed ahead of where you are looking. Made-up: drawn from descriptions.</p>
+      <div class="chips" id="mkForms">
+        <button class="chip" data-form="bank" type="button">Coastal wave</button>
+        <button class="chip" data-form="roll" type="button">Roll cloud</button>
+        <button class="chip" data-form="shelf" type="button">Shelf cloud</button>
+        <button class="chip" data-form="asperitas" type="button">Asperitas</button>
+        <button class="chip" data-form="mammatus" type="button">Mammatus</button>
+        <button class="chip" data-form="lenticular" type="button">Lenticulars</button>
+        <button class="chip" data-form="billows" type="button">Billows</button>
+        <button class="chip" data-form="none" type="button">No special cloud</button>
+      </div>
+      <p class="hint" id="mkFormNote"></p>
       <button class="btn wide" id="shuffle" type="button">🎲 Shuffle the sky</button>
       <p class="hint">Shuffle keeps the weather and deals new cloud shapes and a new mix of types.</p>
     </div>
@@ -216,7 +228,7 @@
       <button class="chip" data-alt="ground" type="button">Ground</button>
       <button class="chip" data-alt="inside" type="button">Inside</button>
       <button class="chip" data-alt="above" type="button">Above</button>
-      <button class="chip" data-alt="space" type="button">Space</button>
+      <button class="chip" data-alt="space" type="button">Space</button><button class="chip" data-alt="earth" type="button">Earth</button>
       <button class="chip on" data-nav="look" data-zones="ground air space" type="button" aria-pressed="true">👀 Look</button>
       <button class="chip" data-nav="walk" data-zones="ground" type="button" aria-pressed="false">🚶 Walk</button>
       <button class="chip" id="orbitBtn" data-nav="orbit" data-zones="air" type="button" aria-pressed="false">🔄 Orbit a cloud</button>
@@ -318,31 +330,32 @@
 </aside>
 <div id="errorsPanel" class="errorsPanel" hidden></div>
 
-<script defer src="js/core.js?v=2.0.0"></script>
-<script defer src="js/gl.js?v=2.0.0"></script>
-<script defer src="js/sun.js?v=2.0.0"></script>
-<script defer src="js/moon.js?v=2.0.0"></script>
-<script defer src="js/planets.js?v=2.0.0"></script>
-<script defer src="js/milkyway.js?v=2.0.0"></script>
-<script defer src="js/presets.js?v=2.0.0"></script>
-<script defer src="js/weather.js?v=2.0.0"></script>
-<script defer src="js/skymodel.js?v=2.0.0"></script>
-<script defer src="js/terrain.js?v=2.0.0"></script>
-<script defer src="js/map.js?v=2.0.0"></script>
-<script defer src="js/audio.js?v=2.0.0"></script>
-<script defer src="js/phenomena.js?v=2.0.0"></script>
-<script defer src="js/bowdata.js?v=2.0.0"></script>
-<script defer src="js/phenomena/rainbow.js?v=2.0.0"></script>
-<script defer src="js/phenomena/crepuscular.js?v=2.0.0"></script>
-<script defer src="js/phenomena/twilight.js?v=2.0.0"></script>
-<script defer src="js/phenomena/moon.js?v=2.0.0"></script>
-<script defer src="js/phenomena/planets.js?v=2.0.0"></script>
-<script defer src="js/phenomena/milkyway.js?v=2.0.0"></script>
-<script defer src="js/phenomena/fog.js?v=2.0.0"></script>
-<script defer src="js/phenomena/lightning.js?v=2.0.0"></script>
-<script defer src="js/phenomena/aerosol-sunset.js?v=2.0.0"></script>
-<script defer src="js/shader.js?v=2.0.0"></script>
-<script defer src="js/renderer.js?v=2.0.0"></script>
-<script defer src="js/app.js?v=2.0.0"></script>
+<script defer src="js/core.js?v=2.1.0"></script>
+<script defer src="js/gl.js?v=2.1.0"></script>
+<script defer src="js/sun.js?v=2.1.0"></script>
+<script defer src="js/moon.js?v=2.1.0"></script>
+<script defer src="js/planets.js?v=2.1.0"></script>
+<script defer src="js/milkyway.js?v=2.1.0"></script>
+<script defer src="js/presets.js?v=2.1.0"></script>
+<script defer src="js/weather.js?v=2.1.0"></script>
+<script defer src="js/skymodel.js?v=2.1.0"></script>
+<script defer src="js/terrain.js?v=2.1.0"></script>
+<script defer src="js/map.js?v=2.1.0"></script>
+<script defer src="js/audio.js?v=2.1.0"></script>
+<script defer src="js/phenomena.js?v=2.1.0"></script>
+<script defer src="js/bowdata.js?v=2.1.0"></script>
+<script defer src="js/phenomena/rainbow.js?v=2.1.0"></script>
+<script defer src="js/phenomena/crepuscular.js?v=2.1.0"></script>
+<script defer src="js/phenomena/twilight.js?v=2.1.0"></script>
+<script defer src="js/phenomena/moon.js?v=2.1.0"></script>
+<script defer src="js/phenomena/planets.js?v=2.1.0"></script>
+<script defer src="js/phenomena/milkyway.js?v=2.1.0"></script>
+<script defer src="js/phenomena/fog.js?v=2.1.0"></script>
+<script defer src="js/phenomena/lightning.js?v=2.1.0"></script>
+<script defer src="js/phenomena/aerosol-sunset.js?v=2.1.0"></script>
+<script defer src="js/phenomena/forms.js?v=2.1.0"></script>
+<script defer src="js/shader.js?v=2.1.0"></script>
+<script defer src="js/renderer.js?v=2.1.0"></script>
+<script defer src="js/app.js?v=2.1.0"></script>
 </body>
 </html>

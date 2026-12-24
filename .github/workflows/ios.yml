@@ -1,15 +1,22 @@
 # Builds the iOS app (.ipa for Sideloadly) from the page files.
 #
-# It fires on every MAJOR version: when main gets a GC.VERSION (js/core.js) whose first number has no release yet
-# (2.x.x, then 3.x.x, ...), it builds and publishes a release with the .ipa. Smaller changes do nothing.
-# To build at any other time: Actions -> iOS app -> Run workflow.
+# A merge to main that changes what goes into the app (index.html, sky.html, css/, js/, ios/ or this file) is
+# tested, built and started in a simulator. The .ipa is attached to the run; when GC.VERSION (js/core.js) has no
+# release yet, it is also published as one. A merge of notes or research alone does nothing.
+# A pull request that touches those paths is tested and built, never published.
+# By hand: Actions -> iOS app -> Run workflow. On main this also replaces the .ipa of the current version's release.
+#
+# The decisions are in ios/decide.sh and ios/publish.sh. Their tests: bash ios/tests/run.sh
 name: iOS app
 
 on:
   push:
     branches: [main]
+    # The same list as APP_PATHS in ios/decide.sh (a test compares them). Filtering here as well keeps a merge
+    # of notes from displacing an app build that is still waiting its turn.
+    paths: ['index.html', 'sky.html', 'css/**', 'js/**', 'ios/**', '.github/workflows/ios.yml']
   pull_request:
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['index.html', 'sky.html', 'css/**', 'js/**', 'ios/**', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,50 +27,38 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  decide:
+  check:
+    name: tests and gate
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       build: ${{ steps.gate.outputs.build }}
       publish: ${{ steps.gate.outputs.publish }}
+      replace: ${{ steps.gate.outputs.replace }}
       version: ${{ steps.gate.outputs.version }}
     steps:
       - uses: actions/checkout@v5
         with:
+          fetch-depth: 0    # the gate compares with the commit main was on before
           persist-credentials: false
+      - name: Tests
+        run: bash ios/tests/run.sh
       - id: gate
-        name: Is this a new major version?
+        name: Build? Publish?
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version=$(sed -n "s/^ *GC\.VERSION = '\([0-9][0-9.]*\)';.*/\1/p" js/core.js)
-          [ -n "$version" ] || { echo "No version found in js/core.js"; exit 1; }
-          major=${version%%.*}
-          build=false
-          publish=false
-          case "$GITHUB_EVENT_NAME" in
-            pull_request) build=true ;;
-            workflow_dispatch)
-              build=true
-              if [ "$GITHUB_REF" = refs/heads/main ]; then publish=true; fi ;;
-            push)
-              released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.draft | not) | .tag_name | select(startswith(\"v$major.\"))")
-              if [ -z "$released" ]; then build=true; publish=true; fi ;;
-          esac
-          echo "Version $version: build=$build publish=$publish"
-          {
-            echo "version=$version"
-            echo "build=$build"
-            echo "publish=$publish"
-          } >> "$GITHUB_OUTPUT"
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: bash ios/decide.sh
 
   ipa:
-    needs: decide
-    if: needs.decide.outputs.build == 'true'
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: macos-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
@@ -72,20 +67,41 @@ jobs:
         run: bash ios/build.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: GenerateClouds-${{ needs.decide.outputs.version }}
+          name: GenerateClouds-${{ needs.check.outputs.version }}
           path: dist/*.ipa
           if-no-files-found: error
+          overwrite: true    # so that "Re-run jobs" can attach it again
+      - name: Launch it in the simulator
+        timeout-minutes: 35    # above the sum of the script's own limits, which only warn
+        run: |
+          bash ios/build.sh --simulator
+          bash ios/smoke.sh dist/simulator/GenerateClouds.app dist/smoke
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: launch-check-${{ needs.check.outputs.version }}
+          path: dist/smoke
+          if-no-files-found: ignore
+          overwrite: true
+
+  release:
+    needs: [check, ipa]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: GenerateClouds-${{ needs.check.outputs.version }}
+          path: dist
       - name: Publish the release
-        if: needs.decide.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.decide.outputs.version }}
-        run: |
-          set -euo pipefail
-          notes="Download the .ipa below and install it with Sideloadly. Steps: ios/README.md. Built from $GITHUB_SHA."
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            gh release upload "v$VERSION" dist/*.ipa --clobber
-            gh release edit "v$VERSION" --notes "$notes"
-          else
-            gh release create "v$VERSION" dist/*.ipa --target "$GITHUB_SHA" --title "Generate Clouds $VERSION for iOS" --notes "$notes"
-          fi
+          VERSION: ${{ needs.check.outputs.version }}
+          REPLACE: ${{ needs.check.outputs.replace }}
+        run: bash ios/publish.sh

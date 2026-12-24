@@ -13,11 +13,13 @@
        veil:  '...',   // inside precipVeil(), before it returns: add light to `extra` (vec3). Has rd, od, tw, tc, fog, reach, S, a
        sky:   '...',   // in main(), after the ground and air are drawn: may change `bg`. Has rd, ro, tG, tMax, mu, jit, bg
        under: '...',   // in main(), after rain/snow/bolt are added to the light under the cloud base, before the clouds are marched: may add light to `ucol` (vec3, in front of the clouds) and dim `utr`. Has rd, ro, tG, tMax, mu, jit, bg
-       post:  '...'    // in main(), after clouds are composed, before exposure: may change `col`. Has rd, ro, tG, mu, jit, col (fog works here)
+       post:  '...',   // in main(), after clouds are composed, before exposure: may change `col`. Has rd, ro, tG, mu, jit, col (fog works here)
+       forms: '...'    // before the cloud density function: may define HAS_FORMS and formD() (js/phenomena/forms.js)
      },
      prepare: function (ctx) { return state; },                                  // once per weather hour (model build): push reading lines to ctx.R, decide if/how strong
      frame: function (state, ctx, simT) { return { uBow: 0.5 }; },               // every frame: values for this effect's uniforms (names as in `uniforms`)
      blend: function (a, b, t) { return a; },                                    // optional: glide from this hour's frame values to the next hour's (js/phenomena/fog.js)
+     shape: function (state, F) {},                                             // optional: change the frame's cloud layers
      presets: [ { id: 'rainbow', ... } ]                                         // Atlas scenes, appended to GC.PRESETS
    }
    ctx (from skymodel.js): R (reading lines), wx, place, ov, sp (sun position), code, Rr, pKind, showers, storm, covLow, covMid, covHigh, hz (haze, times a clean sky), lowBase (km),
@@ -49,7 +51,8 @@
   P.assemble = function (src, only) {
     return src.replace('//@PH_DECL', function () { return decls(only); }).replace('//@PH_FUNCS', function () { return slot('funcs', only); })
       .replace('//@PH_VEIL', function () { return slot('veil', only); }).replace('//@PH_SKY', function () { return slot('sky', only); })
-      .replace('//@PH_UNDER', function () { return slot('under', only); }).replace('//@PH_POST', function () { return slot('post', only); });
+      .replace('//@PH_UNDER', function () { return slot('under', only); }).replace('//@PH_POST', function () { return slot('post', only); })
+      .replace('//@PH_FORMS', function () { return slot('forms', only); });
   };
 
   // ---- renderer ----
@@ -89,6 +92,8 @@
     P.list.forEach(function (p) { out[p.id] = (p.blend && a[p.id] && b[p.id]) ? p.blend(a[p.id], b[p.id], t) : a[p.id]; });
     return out;
   };
+  // Optional p.shape(state, F): change the cloud layers of a frame (js/phenomena/forms.js gives a layer a shape of its own).
+  P.shape = function (st, F) { P.list.forEach(function (p) { if (p.shape && st[p.id]) p.shape(st[p.id], F); }); };
   P.frame = function (st, ctx, simT) {
     var out = {};
     P.list.forEach(function (p) { if (p.frame) out[p.id] = p.frame(st[p.id], ctx, simT); });

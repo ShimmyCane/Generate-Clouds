@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
-  GC.VERSION = '2.0.0';
+  GC.VERSION = '2.1.0';
 
   var KEY = 'gc.settings';
   GC.DEFAULTS = { quality: 'med', span: 60, play: 60, figures: 0, autoplay: 1, compass: 1, turn: 60, sound: 1, shake: 1, vidSize: '1920x1080', vidLen: 8, vidFps: 24, bar: 1, relief: 1, clouds: 1, lightPol: 0.2, showErrors: false };
@@ -72,6 +72,7 @@
     world: ['js/world.js'],                                  // the Earth picture (the biggest file)
     stars: ['js/stars_data.js', 'js/stars.js'],              // night skies and constellation figures
     osm: ['js/osm.js'],                                      // ground colours from map tiles
+    weathermap: ['js/weathermap.js'],                        // weather patterns seen from high up
     climo: ['js/climo_data.js', 'js/climo.js'],              // the climate table
     notes: ['js/config.js', 'js/notes.js', 'js/cloud.js'],   // notes and the studio database
     video: ['js/video.js']                                   // time-lapse video

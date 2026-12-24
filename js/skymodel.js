@@ -10,7 +10,7 @@
 
   // thick km, cell km, soft bottom, top taper, anvil, density /km, detail
   var LOW = {
-    cumulus:       { name: 'Cumulus',           thick: 0.9, cell: 1.3, soft: 0.08, taper: 0.75, anvil: 0,   dens: 22, detail: 0.85 },
+    cumulus:       { name: 'Cumulus',           thick: 0.9, cell: 1.3, soft: 0.05, taper: 0.75, anvil: 0,   dens: 22, detail: 0.85 },
     congestus:     { name: 'Cumulus congestus', thick: 3.5, cell: 2.3, soft: 0.06, taper: 0.60, anvil: 0,   dens: 11, detail: 0.80 },
     cumulonimbus:  { name: 'Cumulonimbus',      thick: 10,  cell: 5.0, soft: 0.04, taper: 0.45, anvil: 1.0, dens: 5, detail: 0.60 },
     stratocumulus: { name: 'Stratocumulus',     thick: 0.6, cell: 1.6, soft: 0.25, taper: 0.25, anvil: 0,   dens: 16, detail: 0.60 },
@@ -310,20 +310,27 @@
         var th = clamp(simT / 3600, 0, 1);
         dep = (1 - Math.exp(-Rr * th * (1 + clamp((wx.wind.s - 8) / 12, 0, 1)) / 3)) * (1 - sstep(0.8, 1, th)) * (lowKey === 'nimbostratus' || lowKey === 'stratus' ? 0.5 : 1);
       }
-      return {
+      var Fr = {
         sunEl: p.el, sunAz: p.az, sunDir: s, sunDirR: GC.Atmo.sunR(s), sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
         L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl * (1 - 0.3 * dep), 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail * (1 + 0.3 * rag)], rag: rag,
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, ph: ph, precip: [pKind, pKind ? pStrength * (1 - 0.7 * dep) : 0, pShare * (1 - 0.5 * dep), pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
+        vary: vary, cmix: cmix, ph: ph,
+        // Heaps stand on a level base; torn ones (fractus) keep the old, ragged rule. Cloud thinner than the cut is left out.
+        heap: (lowKey === 'cumulus' || lowKey === 'congestus') && rag < 0.5 ? 1 : 0,
+        cut: [(lowKey === 'cumulus' || lowKey === 'congestus') ? (rag >= 0.5 ? 0.05 : 0.12) : (lowKey === 'stratus' || lowKey === 'nimbostratus') ? 0 : 0.06, midKey === 'altostratus' ? 0 : 0.05],
+        precip: [pKind, pKind ? pStrength * (1 - 0.7 * dep) : 0, pShare * (1 - 0.5 * dep), pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: skyZen, skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, evol: [churnRate[0] * simT, churnRate[1] * simT, churnRate[2] * simT], dev: churnDev,
         exposure: exposure, night: night, rain: rain, flashy: flashy
       };
+      GC.Phenomena.shape(phState, Fr);                  // a cloud of one particular shape takes over a layer (js/phenomena/forms.js)
+      return Fr;
     };
+    if (phState.forms && phState.forms.summary) Object.keys(phState.forms.summary).forEach(function (k) { model.summary[k] = phState.forms.summary[k]; });
     return model;
   };
   // A 24-hour sky: one model for each hour, joined at the hour. The winds carry each layer on across the

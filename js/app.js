@@ -245,6 +245,19 @@
     })(0);
   }
 
+  // The weather patterns seen from high up (js/weathermap.js): made once a day of sky, only when the camera is up there.
+  function maybeWx() {
+    R.wxW = R.wxOn && R.cloudsOn !== 0 ? GC.smooth(2.5, 14, R.cam.alt) : 0;
+    if (R.cam.alt < 2 || !S.data) return;
+    var now = S.data.utcMs + S.simT * 1000, day = Math.floor(now / 86400000);
+    if (S.wx) { R.wxP0 = GC.WxMap.at(S.wx, S.place.lat, S.place.lon); R.wxHours = (now / 86400000 - S.wx.day - 0.5) * 24; }
+    if (S.wxBusy || Date.now() < S.wxRetry || (S.wx && S.wx.day === day)) return;
+    S.wxBusy = true;
+    GC.need('weathermap').then(function () {
+      GC.WxMap.make(day, function (map) { S.wx = map; S.wxBusy = false; R.setWx(map); S.dirty = true; });
+    }, function (e) { S.wxBusy = false; S.wxRetry = Date.now() + 60000; lost(e); });
+  }
+
   // ---------- the ground and the map colours around the place ----------
   function loadMapColours(place) {
     if (!GC.Terrain.fineSpan) { R.clearOsm(); return; }
@@ -363,6 +376,7 @@
     R.cam.yaw = mp ? mp.az : sk ? sk.az : p.cam.toward === 'sun' ? sp.az : p.cam.toward === 'away' ? (sp.az + 180) % 360 : (sp.az + 110) % 360;
     R.cam.yaw = (R.cam.yaw + (p.cam.turn || 0) + 360) % 360;                 // cam.turn: degrees to the right of that direction (a scene that wants the sun just out of frame)
     setAltSlider(R.cam.alt);
+    if (S.ov.form) { if (S.ov.form.az == null) S.ov.form.az = R.cam.yaw; S.ov.form.t0 = ms; } else S.ov.noForms = true;
     showData(W.sampleTimeline(p.wx, ms, off));
     restart(true);
     if (moved) { S.onGround = false; S.groundJob = loadGround().then(function () { loadMapColours(S.place); }); }
@@ -398,7 +412,7 @@
     });
   }
   // Fog reads the valley floor and relief of the ground (js/phenomena/fog.js): when a better height map arrives, build the sky again once.
-  function refogIfGround() { if (GC.Fog && GC.Fog.needsRebuild()) rebuild(); }
+  function refogIfGround() { if ((GC.Fog && GC.Fog.needsRebuild()) || (GC.Forms && GC.Forms.needsRebuild())) rebuild(); }
   // ---------- orbit: circle a point in the clouds ----------
   // The camera sits D km from a centre point, phi degrees above it, on bearing th from it, and looks at it.
   // Look (two fingers) turns the view while it orbits: yawOff and pitchOff.
@@ -530,10 +544,17 @@
 
   // ---------- time bar and camera height ----------
   function altText(a) { return '✈️ ' + (a < 1 ? Math.round(a * 1000) + ' m' : a < 20 ? a.toFixed(1) + ' km' : Math.round(a) + ' km'); }
-  // The height slider runs 0..1 and maps to 0..400 km on a cube curve, so the first third covers the weather.
-  var ALT_MAX = 400;
-  function altFromSlider(s) { return Math.max(0.002, ALT_MAX * s * s * s); }
-  function setAltSlider(a) { $('alt').value = Math.cbrt(Math.max(a, 0) / ALT_MAX); }
+  // The height slider runs 0..1. The first four fifths map to 0..400 km on a cube curve, so the first third covers the weather;
+  // the rest climbs to 12,000 km, where the whole Earth and its weather systems are in view.
+  var ALT_MID = 400, ALT_MAX = 12000, KNEE = 0.8;
+  function altFromSlider(s) { return s <= KNEE ? Math.max(0.002, ALT_MID * Math.pow(s / KNEE, 3)) : ALT_MID * Math.pow(ALT_MAX / ALT_MID, (s - KNEE) / (1 - KNEE)); }
+  function setAltSlider(a) { $('alt').value = a <= ALT_MID ? KNEE * Math.cbrt(Math.max(a, 0) / ALT_MID) : KNEE + (1 - KNEE) * Math.log(Math.min(a, ALT_MAX) / ALT_MID) / Math.log(ALT_MAX / ALT_MID); }
+  // Far out, the Earth is below: the view tips down to it, north up, on the way up, and goes back to how it was on the way down.
+  var FAR_ALT = 900, nearYaw = null;
+  function tipForHeight(was, now) {
+    if (now >= FAR_ALT && was < FAR_ALT) { nearYaw = R.cam.yaw; R.cam.yaw = 0; R.cam.pitch = -90; }
+    else if (now < FAR_ALT && was >= FAR_ALT) { if (nearYaw != null) R.cam.yaw = nearYaw; if (R.cam.pitch < -60) R.cam.pitch = -38; }
+  }
   function syncPlayback() {
     var tm = $('time'); tm.max = spanSec(); tm.step = Math.max(0.1, spanSec() / 600);
     if (S.simT > spanSec()) S.simT = 0;
@@ -552,7 +573,9 @@
       });
     });
     $('alt').addEventListener('input', function () {
+      var was = R.cam.alt;
       R.cam.alt = altFromSlider(+$('alt').value);
+      tipForHeight(was, R.cam.alt);
       if (O.on) { var r = O.D * Math.cos(GC.rad(O.phi)), up = Math.max(R.cam.alt - O.hF, r * 0.035); O.phi = GC.clamp(GC.deg(Math.atan2(up, r)), 2, 88); O.D = Math.hypot(r, up); R.cam.pitch = -O.phi + O.pitchOff; }
       S.dirty = true;
     });
@@ -560,9 +583,11 @@
       b.addEventListener('click', function () {
         var m = S.model && S.model.hourAt(S.simT).summary, k = b.dataset.alt;
         orbitOff();
-        var a = k === 'ground' ? 0.002 : k === 'space' ? 250 : !m ? 2 : k === 'inside' ? (m.lowBase + Math.min(m.lowTop, m.lowBase + 1.2)) / 2 : Math.min(12.5, Math.min(m.lowTop, m.lowBase + 3) + 1.2);
+        var was = R.cam.alt, a = k === 'ground' ? 0.002 : k === 'space' ? 250 : k === 'earth' ? 9000 : !m ? 2 : k === 'inside' ? (m.lowBase + Math.min(m.lowTop, m.lowBase + 1.2)) / 2 : Math.min(12.5, Math.min(m.lowTop, m.lowBase + 3) + 1.2);
         R.cam.alt = a; setAltSlider(a);
+        tipForHeight(was, a);
         if (k === 'space') { R.cam.pitch = -38; R.cam.fov = 75; syncAdjust(); }
+        else if (k === 'earth') { R.cam.pitch = -90; R.cam.fov = 70; syncAdjust(); }
         else if (k === 'above') R.cam.pitch = Math.min(R.cam.pitch, -6); else if (k === 'ground' && R.cam.pitch < 5) R.cam.pitch = 15;
         S.dirty = true;
       });
@@ -798,6 +823,8 @@
     $('mkStrength').value = S.ov.precipI != null ? S.ov.precipI : 0.6; $('mkStrengthV').textContent = Math.round(+$('mkStrength').value * 100) + '%' + (S.ov.precipI != null ? ' ✎' : '');
     $('mkLightning').checked = !!S.ov.lightning;
     document.querySelectorAll('[data-feature]').forEach(function (b) { b.classList.toggle('on', !!b.dataset.feature && !!S.ov.feature && S.ov.feature.kind === b.dataset.feature); });
+    var form = S.ov.form ? S.ov.form.kind || S.ov.form : '';
+    document.querySelectorAll('[data-form]').forEach(function (b) { b.classList.toggle('on', b.dataset.form === form); });
   }
   function placeFeature(kind) {
     var T = GC.Terrain, y = GC.rad(R.cam.yaw), dist = kind === 'microburst' ? 9 : 5, x, z, found = false;
@@ -818,6 +845,23 @@
       '. Press play to see it turn. Made-up: no weather feed reports these.';
     return true;
   }
+  // A cloud of one shape (js/phenomena/forms.js), placed where the camera is looking; 'none' also stops the coast rule.
+  function setForm(kind) {
+    if (!GC.Forms || !S.data) return;
+    var k = GC.Forms.KINDS[kind];
+    if (k) {
+      S.ov.form = { kind: kind, az: R.cam.yaw, t0: S.data.utcMs + S.simT * 1000 }; S.ov.noForms = false;
+      if (S.ov.feature) S.ov.feature = null;
+      orbitOff(); if (R.cam.alt > 0.3 && !S.onGround) R.cam.alt = 0.002;
+      R.cam.pitch = GC.clamp(GC.deg(Math.atan2((k.base + Math.min(k.top, k.base + 1.2)) / 2, Math.max(k.dist, 3))) + 4, 10, 32);
+      setAltSlider(R.cam.alt);
+      $('mkFormNote').textContent = k.name + (k.dist ? ', about ' + k.dist + ' km ahead' : ' overhead') + '. ' + (k.speed ? 'Press play to see it move. ' : '') + 'Made-up: no weather feed reports it.';
+    } else {
+      S.ov.form = null; S.ov.noForms = true; $('mkFormNote').textContent = 'No special cloud.';
+    }
+    rebuild(); syncMaker();
+  }
+  GC.setForm = setForm;
   function initMaker() {
     $('mkPrecip').addEventListener('change', function () { S.ov.precip = $('mkPrecip').value || null; S.ov.forcedRain = false; rebuild(); syncMaker(); });
     $('mkStrength').addEventListener('input', function () { S.ov.precipI = +$('mkStrength').value; rebuild(); syncMaker(); });
@@ -831,6 +875,9 @@
         else $('mkNote').textContent = 'Cleared.';
         rebuild(); syncMaker();
       });
+    });
+    document.querySelectorAll('[data-form]').forEach(function (b) {
+      b.addEventListener('click', function () { setForm(b.dataset.form); });
     });
     $('shuffle').addEventListener('click', function () { S.ov.shuffle = (S.ov.shuffle || 0) + 1; rebuild(); });
     syncMaker();
@@ -1037,7 +1084,7 @@
     if (R.cam.alt < floor) R.cam.alt = floor;
     if (zoneOf() !== S.zone) syncNav();                 // the buttons follow the height
     R.clock = S.clock; R.city = S.place.city ? 1 : 0;
-    maybeWide(); maybeSat(); R.satW = R.satOn ? GC.clamp((R.cam.alt - 20) / 40, 0, 1) : 0;
+    maybeWide(); maybeSat(); maybeWx(); R.satW = R.satOn ? GC.clamp((R.cam.alt - 20) / 40, 0, 1) : 0;
     applyRegional();
     R.windW = GC.clamp((R.cam.alt - 10) / 20, 0, 1); R.windT = S.simT;     // the wind grid counts from 10 km up, fully from 30 km
     var ftr = S.ov.feature; R.feature = ftr || null;
@@ -1083,6 +1130,7 @@
     var where = O.on ? 'Orbiting · ' + Math.round(O.D) + ' km out · ' : S.onGround ? 'On the ground · ' : '';
     $('hud').textContent = where + 'Looking ' + GC.compass(R.cam.yaw) + ', ' + Math.abs(Math.round(R.cam.pitch)) + '° ' + (R.cam.pitch >= 0 ? 'up' : 'down') +
       ' · Sun ' + GC.compass(f.sunAz) + ' ' + Math.round(f.sunEl) + '°' + (R.cam.fov < 60 ? ' · zoom ' + (70 / R.cam.fov).toFixed(1) + '×' : '') +
+      (!R.cloudsOn ? '' : R.satW > 0.5 ? ' · satellite picture' : (R.wxOn && R.cam.alt > 500) || R.wxUsed > 0.5 ? ' · weather patterns made-up' : '') +
       (S.arrive ? '' : !R.full ? ' · quick picture, full one coming' : S.sharp ? ' · sharp' : R.fineOn ? ' · sharpening ' + Math.round(R.fineProgress() * 100) + '%' : '') + th;
   }
   GC.debug = function () {
@@ -1095,7 +1143,7 @@
       relief: R.exag, bar: !+GC.settings.bar ? 'hidden' : 'shown', spot: S.spot, terrain: { source: GC.Terrain.source, max: GC.Terrain.max },
       precip: S.model && S.model.precipKind, vary: S.model && S.model.vary, feature: S.ov.feature || null, bolts: S.bolts || 0, flash: GC.Lightning.info(), favs: favs.length, mapPin: GC.Map.pin, mapTiles: GC.Map.tilesOk,
       onGround: !!S.onGround, gesture: S.model ? gestureMode() : null, inCloud: S.model ? inCloudBand() : null, pick: S.pick,
-      mapColours: !!R.osmOn, sat: !!R.satOn, satW: R.satW, wind: !!R.windOn, windW: R.windW, stars: !!R.starsOn, figures: +GC.settings.figures, clouds: R.cloudsOn, clock: S.clock, sound: GC.Audio.ready(),
+      mapColours: !!R.osmOn, sat: !!R.satOn, satW: R.satW, wx: !!R.wxOn, wxW: R.wxW, wind: !!R.windOn, windW: R.windW, stars: !!R.starsOn, figures: +GC.settings.figures, clouds: R.cloudsOn, clock: S.clock, sound: GC.Audio.ready(),
       frames: R.frames, scale: R.scale, ok: R.ok, sharp: !!S.sharp, fine: R.fineProgress(), now: S.now && { source: S.now.source, groups: S.now.groups.map(function (g) { return [g.id, g.cities.length]; }) },
       sunEl: S.frame && S.frame.sunEl, exposure: S.frame && S.frame.exposure, ov: S.ov, notes: GC.Notes ? GC.Notes.all().length : 0 };
   };

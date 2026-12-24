@@ -53,6 +53,8 @@ uniform vec2 uVar;               // low layer: share of tall cells, short / tall
 uniform vec4 uRow;               // rows across the wind: low layer direction (x, z), mid layer direction (x, z); the stretch is in uL0w.z / uL1w.z
 uniform float uCmix;             // high layer: share of rippled patches
 uniform float uRag;              // low layer: how torn the heaps are by the wind, 0..1 (cumulus fractus, js/skymodel.js)
+uniform float uHeapBase;         // 1: the low heaps stand on a flat outline, so their bases are level (cumulus, congestus)
+uniform vec2 uCut;               // low and mid layer: thinner cloud than this is not drawn, so no faint wisps are left over
 uniform vec4 uGust;             // wind gustiness (sd / mean), direction swing (radians), rain fall speed (m/s), unused
 //@PH_DECL
 uniform float uBeta;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
@@ -78,6 +80,8 @@ uniform float uStarEq;           // 1: the star picture is in RA and Dec (the ni
 uniform vec3 uStarAx[3];         // the x, y and z axes of the view, as equatorial (J2000) vectors
 uniform sampler2D uSat;          // cloud cover of the whole Earth from a satellite picture, 720 x 360, north at the top, red = cover
 uniform float uSatW;             // how much the satellite cover counts: 0 near the ground, 1 from space
+uniform vec4 uWx;                // made-up weather patterns (js/weathermap.js): how much they count, their cover at the place, hours of drift, clouds shown
+uniform float uGlobe;            // how much of the picture is the whole-Earth view: 0 below 500 km, 1 above 900 km
 uniform sampler2D uOsm;          // ground colours from map tiles, on the fine map's grid (row 0 = north)
 uniform float uOsmOn;            // 1 when the map colours are loaded
 uniform sampler2D uWindL; uniform sampler2D uWindM; uniform sampler2D uWindH;   // wind over the Earth at 850, 500, 300 hPa: 9 x 7 points, (east, south) km a second
@@ -92,7 +96,7 @@ const float RA = 6471.0;
 const vec3 BR = vec3(5.802e-3, 13.558e-3, 33.1e-3);
 const vec3 BO = vec3(2.700e-3, 1.881e-3, 0.085e-3);   // red is the effective value for the screen's red, not 680 nm (research/twilight/05); same as js/sun.js
 const float BM = 3.996e-3;
-float gHn; float gT; float gLay; float gMask; float gRaw;
+float gHn; float gT; float gLay; float gMask; float gRaw; float gShade = 1.0;
 
 // A cloud-cover grid read with smooth corners, so the 100 km and 250 km cells do not show as blocks or squares.
 vec4 regTex(sampler2D t, vec2 uv, float n) {
@@ -168,7 +172,10 @@ vec3 sky(vec3 ro, vec3 rd, out vec3 trans, float tHit) { return skyL(ro, rd, uSu
 
 vec4 moonHalo(vec3 rd);                       // the Moon's 22 degree ring in thin ice cloud: (light to add, factor for the glare), (0, 0, 0, 1) when off (js/phenomena/moon.js)
 float satCover(vec2 xz);                       // defined with the world lookups below
+float wxMix(float az, vec2 xz, vec2 w, float lay);   // defined with the world lookups below
 vec2 windAt(vec2 xz, sampler2D tex);           // defined with the world lookups below
+
+//@PH_FORMS
 
 // ---------- cloud volumes ----------
 // A = base km, top km, cover 0..1, density per km
@@ -177,9 +184,13 @@ vec2 windAt(vec2 xz, sampler2D tex);           // defined with the world lookups
 float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float h = length(p) - RE;
   float hn = (h - A.x) / (A.y - A.x); gHn = hn;
+  if (cheap == 0) gShade = 1.0;
   if (hn < 0.0 || hn > 1.0) return 0.0;
   float in0 = 1.0;                              // 1 behind the arriving edge, 0 ahead of it (the whole sky once it has arrived)
   if (uFront.w > 0.0) { in0 = 1.0 - smoothstep(-5.0, 5.0, dot(p.xz, uFront.xy) + (noise(vec3(p.xz * 0.07, 2.0)) - 0.5) * 16.0 - uFront.z); if (in0 <= 0.0) return 0.0; }
+#ifdef HAS_FORMS
+  if (uForm.x > 0.5 && (abs(uForm.x - 6.0) < 0.5) == (gLay > 0.5)) return formD(p, h, A.y, cheap) * in0;   // a cloud of one particular shape (js/phenomena/forms.js)
+#endif
   vec2 Wv = W.xy;                               // the drift of this layer, with the wind grid's own drift added where the grid is used
   if (uWindOn > 0.0) {
     vec2 wd;
@@ -202,6 +213,9 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     if (hn > 1.0) return 0.0;
   }
   // Cover changes across the region (weather data around the place), and with distance beyond it.
+  // Far off, the shapes are pushed about over hundreds of km, so the same clouds do not come round again.
+  float farW = smoothstep(60.0, 200.0, length(w));
+  if (farW > 0.0) q.xz += (vec2(noise(vec3(w * 0.004, 2.0)), noise(vec3(w * 0.004, 6.0))) - 0.5) * 9.0 * farW;
   float az = A.z;
   if (uReg2.x > 0.0) {                         // the wide data (2000 km, 250 km apart); beyond it, back to the place's own cover
     vec4 rg2 = regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0);
@@ -211,8 +225,18 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     vec4 rg = regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0);
     az = mix(az, pow(gLay < 0.5 ? rg.r : rg.g, 0.85), uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
   }
-  if (uReg.z > 0.0) az = clamp(az * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0023 + uSeed.xy, uSeed.z)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
+  if (uWx.x > 0.0) az = wxMix(az, p.xz, w, gLay);                       // from high up: storm systems, fronts and clear belts
   if (uSatW > 0.0) az = mix(az, pow(satCover(p.xz), 0.85), uSatW);      // from space, the satellite picture sets the cover
+  // Clusters and clear lanes 10 to 100 km across, drawn out along the wind, so a wide view is not one even speckle.
+  // Clear stays clear, overcast stays overcast, the average is kept, and near the place the data's own cover is untouched.
+  float clumpW = smoothstep(7.0, 35.0, length(w));
+  if (clumpW > 0.0) {
+    vec2 wdir = gLay < 0.5 ? uRow.xy : uRow.zw;
+    vec2 m = vec2(dot(w, wdir) * 0.45, dot(w, vec2(-wdir.y, wdir.x))) * 0.04;
+    m += (vec2(noise(vec3(m * 0.35, 1.0)), noise(vec3(m * 0.35, 9.0))) - 0.5) * 1.8;
+    float cl = smoothstep(0.28, 0.72, 0.7 * noise(vec3(m, 3.0)) + 0.3 * noise(vec3(m * 3.1, 5.0)));
+    az += (cl - 0.5) * 2.0 * min(az, 1.0 - az) * clumpW;
+  }
   if (uFeat.z > 0.5 && gLay < 0.5) { vec2 fd = p.xz - uFeat.xy; az = max(az, 0.95 * smoothstep(64.0, 9.0, dot(fd, fd))); }   // a storm stands over a funnel
   float wxm = noise(vec3(q.x * 0.11, ev * 0.25 + uSeed.z, q.z * 0.11));
   float cov = mix(az * mix(0.45, 1.55, wxm), 1.0, smoothstep(0.82, 1.0, az));
@@ -231,9 +255,24 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
   float prof = smoothstep(0.0, B.y, hn) * smoothstep(topEnd, topEnd - 0.18, hn);
   if (gLay < 0.5 && uRag > 0.0)                      // fractus: small eddies pull the outline of each heap into shreds
     q.xz += (vec2(noise(q * 2.7 + 11.0), noise(q * 2.7 + 29.0)) - 0.5) * 0.3 * uRag;      // more than about 0.3 folds the pattern into swirls close up
-  float n = (cheap == 1) ? fbm2(q) : fbm4(q);
-  float thr = mix(0.80, 0.30, cov);
-  float d = clamp((n - thr) * (5.0 + 2.5 * heap - 2.0 * strat), 0.0, 1.0) * prof * (0.45 + 1.1 * n);
+  float n; float thr; float d;
+  bool flat0 = uHeapBase > 0.5 && gLay < 0.5;
+  if (flat0) {
+    // A heap stands on a flat outline: the noise that says where it is does not change with height, so every base is level,
+    // and the threshold that rises with height (cov, above) rounds it into a dome. Billows are added higher up only.
+    // The numbers 0.70 and 0.26 are fitted so the share of sky covered matches the cover in the data (research/gherkin-rebuild/02).
+    vec3 qf = vec3(q.x, uSeed.y * 7.0 + ev * 0.3, q.z);
+    n = (cheap == 1) ? fbm2(qf) : fbm4(qf);
+    float bump = abs(2.0 * noise(q * 3.0) - 1.0) - 0.45;
+    n += (bump > 0.0 ? bump * 0.13 : bump * 0.05) * smoothstep(0.05, 0.45, hn);    // adds lumps, carves little: no holes or loose balls
+    thr = mix(0.70, 0.26, cov);
+    d = clamp((n - thr) * 7.5, 0.0, 1.0) * prof * (0.45 + 1.1 * n);
+    d *= smoothstep(thr - 0.16, thr - 0.04, noise(qf));        // a small scrap with no cloud under it is left out
+  } else {
+    n = (cheap == 1) ? fbm2(q) : fbm4(q);
+    thr = mix(0.80, 0.30, cov);
+    d = clamp((n - thr) * (5.0 + 2.5 * heap - 2.0 * strat), 0.0, 1.0) * prof * (0.45 + 1.1 * n);
+  }
   if (cheap == 0 && d > 0.0) {
     float e = abs(2.0 * fbm2(q * 4.3 + vec3(0.0, ev * 3.0, 0.0)) - 1.0);
     d = clamp(d - W.w * (1.0 - e) * (1.0 - d) * 0.55, 0.0, 1.0);
@@ -242,7 +281,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     float fp = gT * uPix / B.x;
     float w1 = 1.0 - smoothstep(0.3, 1.2, fp * 13.0);
     if (w1 > 0.0 && d > 0.0) {
-      vec3 qw = q + (vec3(noise(q * 3.1 + 3.0), noise(q * 3.1 + 17.0), noise(q * 3.1 + 31.0)) - 0.5) * 0.24;   // bend the detail into wisps
+      vec3 qw = q + (vec3(noise(q * 3.1 + 3.0), noise(q * 3.1 + 17.0), noise(q * 3.1 + 31.0)) - 0.5) * (flat0 ? 0.08 : 0.24);   // bend the detail into wisps (heaps keep crisp edges)
       d -= W.w * w1 * 0.55 * smoothstep(0.32, 0.68, noise(qw * 13.0 + vec3(0.0, ev * 6.0, 0.0))) * (1.0 - d * 0.7);
       float w2 = 1.0 - smoothstep(0.3, 1.2, fp * 41.0);
       if (w2 > 0.0) {
@@ -254,6 +293,8 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     }
 #endif
   }
+  float cut = gLay < 0.5 ? uCut.x : uCut.y;
+  d = max(d - cut, 0.0) / (1.0 - cut);             // thinner than this is dropped, not drawn as haze
   if (cheap == 0) {                              // far away a pixel is wider than a cell: use bigger and bigger cloud shapes, then the average
     float fp = gT * uPix / B.x;
     if (fp > 0.35) {
@@ -295,6 +336,10 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
   float thick = A.y - A.x; float mu = dot(rd, uKeyDir);
   float ph = mix(hg(mu, 0.75), hg(mu, -0.25), 0.3) * 4.0 * PI;
   float dtBase = thick / float(uSteps) * 2.5;
+#ifdef HAS_FORMS
+  // a shaped cloud stands far off across clear air, often with its base close to the ground: the steps must reach it
+  if (uForm.x > 0.5 && (abs(uForm.x - 6.0) < 0.5) == (lay > 0.5)) dtBase = max(dtBase, min(span.y - span.x, 30.0) / float(uSteps) * 1.3);
+#endif
   float dtCap = max((span.y - span.x) / float(uSteps) * 4.0, dtBase * 0.25);
   float t = span.x + min(max(dtBase, span.x * 0.014 * (uFineK < 0.25 ? 0.4 : 1.0)), dtCap) * jit; float T = 1.0; vec3 L = vec3(0.0);
   // Long steps through clear air; on touching cloud, step back and cross it in short steps.
@@ -315,15 +360,18 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
     if (fineLeft > 0) { if (d > 0.002) fineLeft = fineN; else fineLeft -= 1; }
     if (d > 0.002) {
       float od = 0.0; float ls = thick * 0.07; vec3 lp = p;
+      float lsMax = max(0.35, thick * 0.12);        // one long step toward the Sun must not count as kilometres of solid cloud (dark saucers)
+      float shade = gShade;                         // taken before the steps toward the Sun
 #ifdef QUICK
-      for (int j = 0; j < 2; j++) { lp += uKeyDir * ls * 2.0; od += cloudD(lp, A, B, W, 1) * ls * 3.0; ls *= 2.6; }
+      for (int j = 0; j < 2; j++) { lp += uKeyDir * ls * 2.0; od += cloudD(lp, A, B, W, 1) * min(ls * 3.0, lsMax * 3.0); ls *= 2.6; }
 #else
-      for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uKeyDir * ls; od += cloudD(lp, A, B, W, 1) * ls; ls *= 1.7; }
+      for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uKeyDir * ls; od += cloudD(lp, A, B, W, 1) * min(ls, lsMax); ls *= 1.7; }
 #endif
       od *= A.w;
       float beer = exp(-od); float soft = exp(-od * 0.22) * 0.55;
       vec3 S = sunC * (beer * ph + soft) * uGain;
       S += mix(uAmbBot, uAmbTop, hn) * (0.45 + 0.55 * hn);
+      S *= shade;                                   // folds and pouches under a cloud (js/phenomena/forms.js); 1 otherwise
       S *= mix(1.0, 0.55 + 0.45 * hn, uRain);
       S += flashGlow(p.xz, length(p) - RE, hn);                   // a lightning flash lights the cloud from inside, as a ratio of its own ambient light
       vec3 fog = exp(-t * uFogK);
@@ -357,7 +405,8 @@ vec4 cirrus(vec3 ro, vec3 rd, float t, vec3 bg) {
   float cover = uC.y;
   if (uReg2.x > 0.0) cover = mix(cover, regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0).b, uReg2.x * (1.0 - smoothstep(uReg2.y * 0.8, uReg2.y * 1.7, length(w))));
   if (uReg.x > 0.0) cover = mix(cover, regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0).b, uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
-  if (uReg.z > 0.0) cover = clamp(cover * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0019 + uSeed.yx, 4.0)), uReg.z * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
+  if (uWx.x > 0.0) cover = wxMix(cover, p.xz, w, 2.0);
+  if (uReg.z > 0.0 && uWx.x < 1.0) cover = clamp(cover * mix(1.0, 0.15 + 1.9 * noise(vec3(w * 0.0019 + uSeed.yx, 4.0)), (1.0 - uWx.x) * smoothstep(60.0, 420.0, length(w))), 0.0, 1.0);
   if (uSatW > 0.0) cover = mix(cover, satCover(p.xz), uSatW);
   float thr = mix(0.78, 0.28, cover);
   float a = smoothstep(thr, thr + 0.32, n) * uC.w;
@@ -401,15 +450,29 @@ vec3 stars(vec3 rd) {
 float hsOf(vec3 pl) { return pl.y + (pl.x * pl.x + pl.z * pl.z) / (2.0 * RE); }       // height above the round sea
 vec3 toPlanet(vec2 xz, float hs) { return vec3(xz.x, sqrt(max((RE + hs) * (RE + hs) - dot(xz, xz), 0.0)), xz.y); }
 // ---- the whole Earth, for the ground far from the place and for the view from space ----
-vec2 worldLL(vec2 xz) {                                           // longitude, latitude of a ground point (km from the camera's column)
-  float y = sqrt(max(RE * RE - dot(xz, xz), 1.0)); vec3 u = normalize(vec3(xz.x, y, xz.y));
+vec2 dirLL(vec3 u) {                                              // longitude, latitude under a direction from the Earth's centre (x east, y up, z south)
   float sp = sin(uWorldP.x); float cp = cos(uWorldP.x); float sl = sin(uWorldP.y); float cl = cos(uWorldP.y);
   vec3 east = vec3(-sl, cl, 0.0); vec3 north = vec3(-sp * cl, -sp * sl, cp); vec3 up = vec3(cp * cl, cp * sl, sp);
   vec3 wv = u.x * east + u.y * up - u.z * north;                  // local z points south
   return vec2(atan(wv.y, wv.x), asin(clamp(wv.z, -1.0, 1.0)));
 }
+vec2 worldLL(vec2 xz) {                                           // the same, of a ground point (km from the camera's column)
+  float y = sqrt(max(RE * RE - dot(xz, xz), 1.0)); return dirLL(normalize(vec3(xz.x, y, xz.y)));
+}
 vec3 worldTex(vec2 xz) { vec2 ll = worldLL(xz); return texture2D(uWorld, vec2(ll.x / (2.0 * PI) + 0.5, ll.y / PI + 0.5)).rgb; }
 float satCover(vec2 xz) { vec2 ll = worldLL(xz); return texture2D(uSat, vec2(ll.x / (2.0 * PI) + 0.5, ll.y / PI + 0.5)).r; }   // satellite cloud cover under a point
+// The made-up weather map is the green of the same picture; it travels east in the middle latitudes and west in the tropics.
+// A storm thickens every layer: the middle and high layers only where the map is well covered.
+float wxAt(vec2 ll) {
+  float drift = mix(-0.0035, 0.0058, smoothstep(0.35, 0.75, abs(ll.y))) * uWx.z;      // radians an hour
+  return texture2D(uSat, vec2((ll.x - drift) / (2.0 * PI) + 0.5, ll.y / PI + 0.5)).g;
+}
+float wxMix(float az, vec2 xz, vec2 w, float lay) {
+  vec2 t = vec2(wxAt(worldLL(xz)), uWx.y);                              // here, and at the place
+  if (lay > 1.5) t = clamp((t - 0.35) * 1.3, 0.0, 1.0); else if (lay > 0.5) t = clamp((t - 0.45) * 1.7, 0.0, 1.0);
+  float near = clamp(az + t.x - t.y, 0.0, 1.0);                        // around the place: the data's cover, shifted as the pattern goes
+  return mix(az, mix(near, t.x, smoothstep(150.0, 900.0, length(w))), uWx.x);
+}
 // the wind at a ground point from the 9 x 7 grid (node centres at every 45 deg of longitude and 30 deg of latitude)
 vec2 windAt(vec2 xz, sampler2D tex) {
   vec2 ll = worldLL(xz) * (180.0 / PI);
@@ -775,6 +838,42 @@ float nearDrops(vec2 sp) {
 }
 #endif
 
+#ifndef CLEAR
+// The whole Earth from far out: a ball with its map, the weather as a skin of cloud, day and night, and a rim of air.
+// No marching: at this distance a cloud layer is thinner than a pixel. Returns the colour as it goes on the screen.
+vec3 globeView(vec3 rd, float jit) {
+  vec3 ro = vec3(0.0, RE + uAlt, 0.0);
+  float b = dot(ro, rd); float disc = b * b - dot(ro, ro) + RE * RE;
+  vec3 col = vec3(0.0);
+  if (disc > 0.0 && b < 0.0) {
+    vec3 n = normalize(ro + rd * (-b - sqrt(disc))); vec2 ll = dirLL(n);
+    vec2 uv = vec2(ll.x / (2.0 * PI) + 0.5, ll.y / PI + 0.5);
+    vec3 ground = uWorldP.z > 0.5 ? pow(texture2D(uWorld, uv).rgb, vec3(2.2)) : vec3(0.015, 0.05, 0.11);
+    float cover = wxAt(ll);
+    if (uSatW > 0.0) cover = mix(cover, texture2D(uSat, uv).r, uSatW);       // the satellite's picture, when there is one
+    // grain finer than either map holds: clumps about 150, 60 and 25 km across, fixed to the Earth
+    vec3 q = vec3(cos(ll.y) * cos(ll.x), cos(ll.y) * sin(ll.x), sin(ll.y));
+    q += (vec3(noise(q * 9.0), noise(q * 9.0 + 11.0), noise(q * 9.0 + 23.0)) - 0.5) * 0.09;
+    float grain = 0.5 * noise(q * 42.0) + 0.3 * noise(q * 110.0 + 7.0) + 0.2 * noise(q * 260.0 + 3.0) - 0.5;
+    float cv = clamp(cover + grain * 3.2 * min(cover, 1.0 - cover), 0.0, 1.0);
+    float a = smoothstep(0.25, 0.92, cv) * uWx.w;
+    float sun = dot(n, uSunDir); float day = smoothstep(-0.09, 0.2, sun);
+    vec3 light = mix(vec3(1.0, 0.56, 0.34), vec3(1.0), smoothstep(0.0, 0.35, sun));
+    vec3 surf = mix(ground * 1.25, vec3(0.62 + 0.3 * smoothstep(0.55, 1.0, cv)), a);
+    col = surf * light * (0.08 * day + 1.05 * max(sun, 0.0)) + surf * vec3(0.0025, 0.004, 0.008);    // the night side is dim, not black
+    float edge = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.5);                // more air is looked through toward the rim
+    col = mix(col, vec3(0.24, 0.46, 0.92) * day, edge * 0.7) + vec3(0.008, 0.018, 0.045) * day;
+  } else {
+    col = stars(rd) * 0.35 * (1.0 - smoothstep(0.9999, 0.99999, dot(rd, uSunDir)));
+    col += vec3(1.0, 0.96, 0.9) * 8.0 * smoothstep(cos(max(0.0075, 2.0 * uPix)), cos(max(0.0045, 0.8 * uPix)), dot(rd, uSunDir));
+    float above = sqrt(max(dot(ro, ro) - b * b, 0.0)) - RE;                    // how high the line of sight passes
+    if (b < 0.0 && above > 0.0) col += vec3(0.22, 0.45, 1.0) * exp(-above / 75.0) * smoothstep(-0.12, 0.2, dot(normalize(ro - rd * b), uSunDir));
+  }
+  col = 1.0 - exp(-col * 1.7);                                                  // no exposure from the place: lit by the sun as it stands
+  return pow(col, vec3(1.0 / 2.2)) + (jit - 0.5) / 255.0;
+}
+#endif
+
 void main() {
   vec2 s = vUv * uTile.zw + uTile.xy;
   vec3 rd;
@@ -788,6 +887,9 @@ void main() {
   vec3 ro = vec3(0.0, RE + uAlt, 0.0);
   vec2 fc = gl_FragCoord.xy + uTile.xy * 4096.0;
   float jit = hash12(fc);
+#ifndef CLEAR
+  if (uGlobe > 0.999) { gl_FragColor = vec4(globeView(rd, jit), 1.0); return; }
+#endif
   float mu = dot(rd, uSunDir);
 
   // the ground first: it ends the view and the air in front of it
@@ -894,13 +996,16 @@ void main() {
     col = mix(col, map * uMap.z, uMap.w * smoothstep(0.004, 0.03, -rd.y));
   }
 #endif
+#ifndef CLEAR
+  if (uGlobe > 0.0) col = mix(col, globeView(rd, jit), uGlobe);              // rising past 500 km: the whole Earth comes in
+#endif
   gl_FragColor = vec4(col, 1.0);
 }
 `;
   GC.FRAG = GC.Phenomena.assemble(SOURCE);
   // The light build, drawn while the full one is being made: no rain, funnels, lightning or other effects, simple ground.
   // It needs only the Moon's pieces, which the core shader calls by name.
-  GC.FRAG_QUICK = '#define QUICK 1\n' + GC.Phenomena.assemble(SOURCE, ['moon']);
+  GC.FRAG_QUICK = '#define QUICK 1\n' + GC.Phenomena.assemble(SOURCE, ['moon', 'forms']);
   // The night sky page's only build (js/skyview/scene.js): the light build with no clouds at all and the effects a cloudless night has.
   // The same sky(), Moon, Milky Way and planets as the full build; small enough not to hold the page up while it is made.
   GC.FRAG_NIGHT = '#define QUICK 1\n#define CLEAR 1\n' + GC.Phenomena.assemble(SOURCE, ['moon', 'twilight', 'planets', 'milkyway']);
