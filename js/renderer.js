@@ -55,10 +55,10 @@
       uSteps: { value: 44 }, uLSteps: { value: 4 }, uMS: v3(), uPix: { value: 0.002 }, uFar: { value: 260 }, uFineK: { value: 0.5 },
       uTerrain: { value: null }, uLean: { value: 1 }, uRegion: { value: null }, uCamXZ: { value: new G.Vector2() }, uSkyZen: v3(), uSkyHor: v3(),
       uTerr: v4(), uCity: { value: new G.Vector2() }, uTSteps: { value: 64 }, uTGrow: { value: 0.085 }, uSea: v4(), uReg: v4(), uVar: { value: new G.Vector2(0, 1) },
-      uCmix: { value: 0 }, uRag: { value: 0 }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
+      uCmix: { value: 0 }, uRag: { value: 0 }, uHeapBase: { value: 0 }, uCut: { value: new G.Vector2() }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
       uMapNear: { value: null }, uMapFar: { value: null }, uMap: { value: new G.Vector4(0, 0, 0, 0) },
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
-      uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
+      uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uWx: v4(), uGlobe: { value: 0 }, uSunG: v3(), uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
       uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() }
     };
@@ -143,12 +143,22 @@
   };
   // The satellite cloud cover of the whole Earth (js/weather.js): 720 x 360, north at the top, red = cover.
   var satTex = null;
-  R.setSat = function (cv) {
+  // One picture of the whole Earth holds both cloud maps: red = the satellite's cover, green = the made-up weather patterns.
+  var satCanvas = null, wxMap = null;
+  function packSky() {
+    var w = GC.WxMap ? GC.WxMap.W : 720, h = GC.WxMap ? GC.WxMap.H : 360, c = document.createElement('canvas'); c.width = w; c.height = h;
+    var g = c.getContext('2d');
+    if (satCanvas) g.drawImage(satCanvas, 0, 0, w, h);
+    var img = g.getImageData(0, 0, w, h), d = img.data;
+    for (var i = 0; i < w * h; i++) { d[i * 4 + 1] = wxMap ? wxMap.data[i] : 0; d[i * 4 + 2] = 0; d[i * 4 + 3] = 255; }
+    g.putImageData(img, 0, 0);
     if (satTex) satTex.dispose();
-    satTex = G.image(cv, { wrap: true });
-    U.uSat.value = satTex; R.satOn = 1;
+    satTex = G.image(c, { wrap: true });
+    U.uSat.value = satTex;
     if (R.onWorld) R.onWorld();
-  };
+  }
+  R.setSat = function (cv) { satCanvas = cv; R.satOn = 1; packSky(); };
+  R.setWx = function (map) { wxMap = map; R.wxOn = 1; packSky(); };
   // Ground colours from map tiles on the fine map's grid (js/osm.js): 128 x 128 RGBA bytes, row 0 = north.
   var osmTex = null;
   R.setOsm = function (data, T) {
@@ -175,7 +185,7 @@
     return [d[0] / L, d[1] / L, d[2] / L];
   };
   R.canvasSize = function () { return { w: canvas.clientWidth, h: canvas.clientHeight }; };
-  R.satW = 0; R.satOn = 0; R.starsOn = 0; R.osmOn = 0; R.windOn = 0; R.windW = 0; R.windT = 0;
+  R.satW = 0; R.satOn = 0; R.wxOn = 0; R.wxW = 0; R.starsOn = 0; R.osmOn = 0; R.windOn = 0; R.windW = 0; R.windT = 0;
   // The wind over the Earth (js/weather.js, windSeries) for one hour: three 9 x 7 pictures, one per layer.
   // The clouds are moved by how much the wind here differs from the wind at the place (so the place is unchanged).
   function toHalfWord(v) {
@@ -283,6 +293,16 @@
     U.uReg2.value.set(F.regionMix * R.region2On, 1125, 0, 0);
     var lat0 = GC.clamp(R.place.lat - R.cam.z / 111.19, -89.9, 89.9), lon0 = R.place.lon + R.cam.x / (111.19 * Math.max(Math.cos(GC.rad(R.place.lat)), 0.05));
     U.uWorldP.value.set(GC.rad(lat0), GC.rad(lon0), R.worldOn);
+    var wx = (R.wxOn ? R.wxW || 0 : 0) * F.regionMix;          // not over a cover set by hand
+    R.wxUsed = wx;
+    U.uWx.value.set(wx, R.wxP0 || 0, R.wxHours || 0, R.cloudsOn === 0 ? 0 : F.globeCloud);
+    // the Sun as seen from under the camera: from the place's east-up-south frame, through the Earth's, into the camera's
+    var fr = function (la, lo) { var a = GC.rad(la), o = GC.rad(lo), sa = Math.sin(a), ca = Math.cos(a), so = Math.sin(o), co = Math.cos(o);
+      return [[-so, co, 0], [ca * co, ca * so, sa], [sa * co, sa * so, -ca]]; };        // east, up, south
+    var from = fr(R.place.lat, R.place.lon), to = fr(lat0, lon0), sd = F.sunDir;
+    var sw = [0, 1, 2].map(function (i) { return sd[0] * from[0][i] + sd[1] * from[1][i] + sd[2] * from[2][i]; });
+    s3(U.uSunG, to.map(function (ax) { return ax[0] * sw[0] + ax[1] * sw[1] + ax[2] * sw[2]; }));
+    U.uGlobe.value = GC.smooth(500, 900, R.cam.alt);
     U.uSatW.value = R.satW || 0; U.uStarsOn.value = R.starsOn ? 1 : 0; U.uStarEq.value = R.starsOn && R.starsEq ? 1 : 0; U.uOsmOn.value = R.osmOn ? 1 : 0;
     U.uWindOn.value = R.windOn ? (R.windW || 0) : 0; U.uWindT.value = R.windT || 0;
     U.uClock.value = performance.now() / 1000;      // wall-clock seconds: the stars twinkle in any view
@@ -292,9 +312,9 @@
     U.uLean.value = Math.cos(F.sea[1] - GC.rad(R.cam.yaw));          // rain leans to the side the wind blows toward, as seen from where you look
     // regional data is used unless the cover was set by hand; far-away variety always
     U.uReg.value.set(F.regionMix * R.regionOn, 250, 1, 0);
-    if (F.regionMix * R.regionOn > 0) { U.uL0a.value.z = Math.max(U.uL0a.value.z, 0.004); U.uL1a.value.z = Math.max(U.uL1a.value.z, F.L1a[2] > 0 || F.midOn ? 0.004 : 0); U.uC.value.y = Math.max(U.uC.value.y, 0.004); }
+    if (F.regionMix * R.regionOn > 0 || wx > 0) { U.uL0a.value.z = Math.max(U.uL0a.value.z, 0.004); U.uL1a.value.z = Math.max(U.uL1a.value.z, F.L1a[2] > 0 || F.midOn ? 0.004 : 0); U.uC.value.y = Math.max(U.uC.value.y, 0.004); }
     if (R.cloudsOn === 0) { U.uL0a.value.z = 0; U.uL1a.value.z = 0; U.uC.value.y = 0; U.uReg.value.x = 0; U.uReg2.value.x = 0; }      // clouds hidden by the setting (last, so nothing turns them back on)
-    U.uVar.value.set(F.vary[0], F.vary[1]); U.uCmix.value = F.cmix; U.uRag.value = F.rag || 0; U.uBeta.value = F.beta || 0; s4(U.uGust, F.gust || [0, 0, 5, 0]); s4(U.uRow, F.rows || [1, 0, 1, 0]);
+    U.uVar.value.set(F.vary[0], F.vary[1]); U.uCmix.value = F.cmix; U.uRag.value = F.rag || 0; U.uHeapBase.value = F.heap || 0; U.uCut.value.set(F.cut ? F.cut[0] : 0, F.cut ? F.cut[1] : 0); U.uBeta.value = F.beta || 0; s4(U.uGust, F.gust || [0, 0, 5, 0]); s4(U.uRow, F.rows || [1, 0, 1, 0]);
     U.uPrecip.value.set(F.precip[0], F.precip[1], F.precip[2], F.precip[3]);
     var ft = R.feature;
     if (ft) { U.uFeat.value.set(ft.x - R.cam.x, ft.z - R.cam.z, ft.kind === 'microburst' ? 2 : 1, ft.strength || 1); U.uFeatB.value.set(F.L0a[0], ft.seed || 1, ft.ground || 0, ft.sea ? 1 : 0); }

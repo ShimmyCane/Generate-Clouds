@@ -48,3 +48,15 @@ What the history of this project teaches, across features. The detail for each f
 ## Testing with agents
 - **Give each agent a different job.** One read the native code and the workflow; one drove the packaged page as a phone. Each found a fault the other could not have, after the app had already compiled.
 - **An agent's finding is a claim.** Check it against the documentation or a run.
+
+## Scale (2.1)
+- **Every scale needs its own structure.** A sky that is right at 1 km still reads as wallpaper from 100 km and as noise from space. Ask what organises the picture at each height the camera can reach, and check that the camera can reach far enough to see it.
+- **A shape left to 3-D noise is a blob.** Where a cloud begins and ends must come from what the cloud is, not from chance.
+- **Fit a look to a number where there is one.** The drawn cover was a third short of the reported cover; a replica of the noise in JavaScript measured it in seconds.
+- **Preview the cheap picture first.** A flat map of the storms took half a second to redraw; the same change in the sky took minutes.
+- **When something is missing from a picture, look from above.** The cloud was there; the renderer's steps never reached it.
+
+## Release (2.1)
+- **Put a workflow's decisions in scripts** that a test can feed made-up cases, with no GitHub and no Mac.
+- **Say what "rebuild" means in the version rule.** "Only a new major version" left ordinary merges without an app.
+

@@ -10,7 +10,7 @@
 
   // thick km, cell km, soft bottom, top taper, anvil, density /km, detail
   var LOW = {
-    cumulus:       { name: 'Cumulus',           thick: 0.9, cell: 1.3, soft: 0.08, taper: 0.75, anvil: 0,   dens: 22, detail: 0.85 },
+    cumulus:       { name: 'Cumulus',           thick: 0.9, cell: 1.3, soft: 0.05, taper: 0.75, anvil: 0,   dens: 22, detail: 0.85 },
     congestus:     { name: 'Cumulus congestus', thick: 3.5, cell: 2.3, soft: 0.06, taper: 0.60, anvil: 0,   dens: 11, detail: 0.80 },
     cumulonimbus:  { name: 'Cumulonimbus',      thick: 10,  cell: 5.0, soft: 0.04, taper: 0.45, anvil: 1.0, dens: 5, detail: 0.60 },
     stratocumulus: { name: 'Stratocumulus',     thick: 0.6, cell: 1.6, soft: 0.25, taper: 0.25, anvil: 0,   dens: 16, detail: 0.60 },
@@ -310,20 +310,34 @@
         var th = clamp(simT / 3600, 0, 1);
         dep = (1 - Math.exp(-Rr * th * (1 + clamp((wx.wind.s - 8) / 12, 0, 1)) / 3)) * (1 - sstep(0.8, 1, th)) * (lowKey === 'nimbostratus' || lowKey === 'stratus' ? 0.5 : 1);
       }
-      return {
+      var Fr = {
         sunEl: p.el, sunAz: p.az, sunDir: s, sunDirR: GC.Atmo.sunR(s), sun0: sun0, sun1: sun1, sunC: sunC, ambTop: ambTop, ambBot: ambBot,
         haze: hz, tint: tint, fogK: [(0.0040 + 0.0030 * hz) * fall, (0.0065 + 0.0031 * hz) * fall, (0.0110 + 0.0033 * hz) * fall], ms: GC.Atmo.ms(s),
         L0a: [lowBase, lowTop, cl > 0.02 ? Math.pow(cl * (1 - 0.3 * dep), 0.85) : 0, lowT.dens], L0b: [lowT.cell, lowT.soft, lowT.taper, lowT.anvil], L0w: [vLow[0] * simT, vLow[1] * simT, lowRows, lowT.detail * (1 + 0.3 * rag)], rag: rag,
         L1a: [midBase, midTop, cm > 0.02 ? Math.pow(cm, 0.85) : 0, midT.dens], L1b: [midT.cell, midT.soft, midT.taper, midT.anvil], L1w: [vMid[0] * simT, vMid[1] * simT, midRows, midT.detail], rows: [rowLow[0], rowLow[1], rowMid[0], rowMid[1]],
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
-        vary: vary, cmix: cmix, ph: ph, precip: [pKind, pKind ? pStrength * (1 - 0.7 * dep) : 0, pShare * (1 - 0.5 * dep), pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
+        vary: vary, cmix: cmix, ph: ph,
+        // the whole-Earth view follows a cover set by hand: none set to nothing leaves no cloud there either
+        globeCloud: (ov.low == null && ov.mid == null && ov.high == null) ? 1 : Math.min(1, 1.6 * Math.max(cl, cm, ch)),
+        // Heaps stand on a level base; torn ones (fractus) keep the old, ragged rule. Cloud thinner than the cut is left out.
+        heap: (lowKey === 'cumulus' || lowKey === 'congestus') && rag < 0.5 ? 1 : 0,
+        cut: [(lowKey === 'cumulus' || lowKey === 'congestus') ? (rag >= 0.5 ? 0.05 : 0.12) : (lowKey === 'stratus' || lowKey === 'nimbostratus') ? 0 : 0.06, midKey === 'altostratus' ? 0 : 0.05],
+        precip: [pKind, pKind ? pStrength * (1 - 0.7 * dep) : 0, pShare * (1 - 0.5 * dep), pSlope], beta: pKind ? pBeta : 0, gust: [gustI, gustSwing, vFall, 0],
         terr: [snowLine, arid], sea: [waveM / 1000, windHeading, wx.wind.s, seaFreq, tideM / 1000],
         skyZen: skyZen, skyHor: hor,
         seed: seed, evolve: simT / 900 * 0.55, evol: [churnRate[0] * simT, churnRate[1] * simT, churnRate[2] * simT], dev: churnDev,
         exposure: exposure, night: night, rain: rain, flashy: flashy
       };
+      GC.Phenomena.shape(phState, Fr);                  // a cloud of one particular shape takes over a layer (js/phenomena/forms.js)
+      return Fr;
     };
+    var shaped = phState.forms;
+    if (shaped) {
+      // the shape's heights count; the cover stays what the data says, unless it says none
+      Object.keys(shaped.summary).forEach(function (k) { if (!((k === 'low' || k === 'mid') && model.summary[k] > 0.02)) model.summary[k] = shaped.summary[k]; });
+      model.formKind = shaped.kind; model.formLine = shaped.line || null;
+    }
     return model;
   };
   // A 24-hour sky: one model for each hour, joined at the hour. The winds carry each layer on across the
@@ -342,9 +356,13 @@
       acc = [[acc[0][0] + e.L0w[0], acc[0][1] + e.L0w[1]], [acc[1][0] + e.L1w[0], acc[1][1] + e.L1w[1]], [acc[2][0] + e.Cw[0], acc[2][1] + e.Cw[1]]];
       accE = [accE[0] + e.evol[0], accE[1] + e.evol[1], accE[2] + e.evol[2]];
     }
-    var first = models[0];
+    var first = models[0], reading = first.reading;
+    // the coastal wave may only arrive later in the time lapse: say so from the start
+    var later = models.findIndex(function (m) { return m.formLine; });
+    if (later > 0 && !first.formLine) reading = reading.concat({ icon: models[later].formLine.icon, head: 'Later: ' + models[later].formLine.head,
+      text: 'From ' + later + ' h into this time lapse. ' + models[later].formLine.text });
     var tm = {
-      models: models, n: n, startMs: tl.startMs, place: place, utcMs: first.utcMs, reading: first.reading, types: first.types,
+      models: models, n: n, startMs: tl.startMs, place: place, utcMs: first.utcMs, reading: reading, types: first.types,
       precipKind: first.precipKind, vary: first.vary, cmix: first.cmix, summary: first.summary, wx: first.wx,
       hourAt: function (simT) { return models[Math.min(n - 1, Math.max(0, Math.floor(simT / 3600)))]; },
       hourIndex: function (simT) { return Math.min(n - 1, Math.max(0, Math.floor(simT / 3600))); },

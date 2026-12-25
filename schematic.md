@@ -42,7 +42,10 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
 | `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
 | `sky.html`, `css/sky.css`, `js/skyview/` | The night-sky page: the same engine, held the way the phone is (see below) |
-| `ios/`, `.github/workflows/ios.yml` | The iOS app: build script, native shell, the workflow that releases it (see below) |
+| `js/phenomena/forms.js` | Clouds of one shape and the coastal wave rule |
+| `js/weathermap.js` | The made-up weather map seen from high up |
+| `spec/` | The behaviour as Gherkin examples, and the user experience guide |
+| `ios/`, `.github/workflows/ios.yml` | The iOS app: build script, native shell, the workflow that tests, builds and releases it (see below) |
 | `research/` | Background notes: clouds, light and colour, data sources, 3-D methods, one folder per natural effect, the night sky |
 
 ## From numbers to a sky (`js/skymodel.js`)
@@ -198,13 +201,32 @@ None of this changes the cloud page: five sample skies rendered the same, pixel 
 - **One thing from the network:** the sky is computed on the device from files in the repo, and works opened straight from disk. Only the map underfoot asks OpenStreetMap for tiles (at most about 50 for a place), and only once someone looks down; that tells their servers roughly where the place is.
 - Data, frames and the compass method: `research/night-sky/05 night sky page.md`.
 
+## Clouds of one shape and the view from above (2.1.0)
+
+**Heaps.** Scattered cumulus stands on an outline that does not change with height, so bases are level and tops are domed; cloud thinner than a cut is dropped (`research/gherkin-rebuild/02`).
+
+**Shapes.** `js/phenomena/forms.js` takes over one cloud layer: coastal wave, roll, shelf, asperitas, mammatus, lenticulars, billows. Placed by hand they are labelled made-up; only the coastal wave is drawn from the data, by a rule (`research/gherkin-rebuild/04`).
+
+**Scales.** A cloud (about 1 km), clumps and lanes (10 to 100 km, in the shader), storm systems and belts (a weather map of the whole Earth made once a day of sky), and the planet. The map counts from 2.5 km of height up; above 500 to 900 km the shader draws the Earth as a ball (`research/weather-patterns/02`).
+
+```mermaid
+flowchart LR
+  data[Weather data near the place] --> cover[Cover at a point]
+  map[Made-up weather map] -->|high up, far off| cover
+  sat[Satellite picture] -->|from space| cover
+  cover --> clouds[Volumetric clouds, below 900 km]
+  map --> globe[Whole-Earth view, above 500 km]
+  sat --> globe
+```
+
 ## The iOS app (2.0.0)
 
 The same page files, copied into a native shell and installed with Sideloadly. The page is the same; it knows it is in the app only to word the "saved" message. Its controls keep clear of a phone's notch and rounded edges, held either way.
 
 - `ios/build.sh` copies `index.html`, `sky.html`, `css/`, `js/`, checks that every file the pages name is there, compiles `ios/App.swift` with `swiftc` (no Xcode project), and packs an `.ipa` signed for nobody.
 - `ios/App.swift` is a full-screen web view on `file://` and supplies what a web view lacks: the share sheet for saved pictures and video, the location, the motion sensors, links that open in Safari.
-- `.github/workflows/ios.yml` runs on a Mac at GitHub. A push to `main` publishes a release only when the version's first number has none yet (2.x, then 3.x). "Run workflow" builds at any time.
+- `.github/workflows/ios.yml` (2.1.0): a merge to `main` that changes the app runs the tests on Linux, builds the `.ipa` on a Mac at GitHub, starts the app in a simulator and keeps a screenshot, and publishes a release when the version has none. A pull request does all but publish. A merge of notes alone does nothing.
+- The gate, the release step and the simulator check are scripts (`ios/decide.sh`, `publish.sh`, `smoke.sh`) with tests in `ios/tests/` that run without GitHub or a Mac.
 - The app holds its own copy of the page, so a change reaches a phone only with a new build.
 
 ## Data and fallback

@@ -12,9 +12,16 @@ With a free Apple ID the app stops opening after 7 days; install it again with S
 
 ## New builds
 
-- A new **major** version (2 → 3) on `main` builds and publishes a release by itself (`.github/workflows/ios.yml`).
-- Any other time: GitHub → Actions → **iOS app** → Run workflow (on `main`). It replaces the `.ipa` of the current version's release.
-- On a Mac with Xcode: `bash ios/build.sh`, then take the file from `dist/`.
+`.github/workflows/ios.yml` runs on GitHub:
+
+- A merge to `main` that changes what goes into the app (`index.html`, `sky.html`, `css/`, `js/`, `ios/` or the workflow) is tested, built and started in an iPhone simulator. A merge of notes or research alone does nothing.
+- The `.ipa` is always attached to that run: Actions → **iOS app** → the run → Artifacts (zipped; you need to be signed in).
+- A **release** is published when the version in `js/core.js` has none yet. A merge without a new version leaves the release as it is.
+- A pull request that touches those paths is tested and built, never published.
+- By hand: Actions → **iOS app** → Run workflow. On `main` it also replaces the `.ipa` of the current version's release.
+- The run keeps a screenshot from the simulator (`launch-check-…`). A warning "Launch check skipped" means the simulator was not available and the app was not tried.
+
+On a Mac with Xcode: `bash ios/build.sh`, then take the file from `dist/`.
 
 The app carries its own copy of the page: a change to the page reaches the phone only with a new build.
 
@@ -26,3 +33,8 @@ The app carries its own copy of the page: a change to the page reaches the phone
 | `App.swift` | full-screen web view; saving through the share sheet; location; motion sensors; links open in Safari |
 | `Info.plist` | app name, identifier, the permission questions |
 | `icon.jpg` | a picture the page drew (cumulus) |
+| `version.sh` | reads the version from `js/core.js` |
+| `decide.sh` | for the workflow: build? publish? |
+| `publish.sh` | for the workflow: puts the `.ipa` on a release; overwrites only in a run started by hand |
+| `smoke.sh` | starts the app in the simulator and checks that it stays running |
+| `tests/` | tests of the above, the page copy and the workflow file: `bash ios/tests/run.sh` (no Mac needed) |

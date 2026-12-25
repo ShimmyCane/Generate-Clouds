@@ -1,5 +1,13 @@
 # Generate Clouds — todo
 
+## Added in 2.1.0: cloud shapes and the view from above (software rendering only)
+- [ ] Phone and computer: speed of the Earth view and of the view from 5 to 250 km; does the step from volumetric cloud to the globe (500 to 900 km) look smooth while dragging the height slider?
+- [ ] Does the satellite picture load and look right on the globe? (It could not be fetched here.)
+- [ ] Your evening wave cloud: a photograph would settle whether the coastal wave should be a bank, a lens or breaking waves, and whether the rule's limits fit.
+- [ ] Are the scattered cumulus now real enough? Overhead the undersides are still smooth.
+- [ ] Should storms turn and grow while time runs, and follow the real wind?
+- [ ] The `.ipa` built by the merge: install it and open the Earth view.
+
 ## Added in 2.0.0: the iOS app, to confirm on a real iPhone (tried only in the simulator)
 - [ ] Sideloadly installs the `.ipa` from the release with your Apple ID, and it opens.
 - [ ] Night page, "Point my phone": no extra motion alert, the sky follows, and a known star or the Moon sits where it should (compass).

@@ -5,7 +5,8 @@
 #   bash ios/build.sh --simulator  -> dist/simulator/GenerateClouds.app   (needs a Mac with Xcode)
 #   bash ios/build.sh --web DIR    -> only copy the page files into DIR   (works on any computer)
 #
-# Without a Mac: the GitHub workflow "iOS app" runs this script and attaches the .ipa to a release.
+# Without a Mac: the GitHub workflow "iOS app" runs this script and attaches the .ipa to its run (and, for a new
+# version, to a release).
 # The .ipa is not signed for any person; Sideloadly signs it with your Apple ID when it installs.
 set -euo pipefail
 
@@ -13,8 +14,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/dist"
 MIN_IOS=15.0
 
-VERSION="$(sed -n "s/^ *GC\.VERSION = '\([0-9][0-9.]*\)';.*/\1/p" "$ROOT/js/core.js")"
-[ -n "$VERSION" ] || { echo "No version found in js/core.js" >&2; exit 1; }
+VERSION="$(bash "$ROOT/ios/version.sh")"
 
 # The page and what it loads. Notes, research and tools stay out of the app.
 copy_web() {
@@ -44,7 +44,7 @@ fi
 
 command -v xcrun >/dev/null 2>&1 || {
   echo "Building the app needs a Mac with Xcode." >&2
-  echo "Without one, run the \"iOS app\" workflow on GitHub and download the .ipa from the release." >&2
+  echo "Without one, run the \"iOS app\" workflow on GitHub and download the .ipa from the run or the release." >&2
   exit 1
 }
 
