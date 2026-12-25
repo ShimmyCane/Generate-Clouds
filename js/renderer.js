@@ -58,7 +58,7 @@
       uCmix: { value: 0 }, uRag: { value: 0 }, uHeapBase: { value: 0 }, uCut: { value: new G.Vector2() }, uGust: v4(), uBeta: { value: 0 }, uRow: v4(), uPrecip: v4(), uFeat: v4(), uFeatB: v4(),
       uMapNear: { value: null }, uMapFar: { value: null }, uMap: { value: new G.Vector4(0, 0, 0, 0) },
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
-      uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uWx: v4(), uGlobe: { value: 0 }, uOsm: { value: null }, uOsmOn: { value: 0 },
+      uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uWx: v4(), uGlobe: { value: 0 }, uSunG: v3(), uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
       uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() }
     };
@@ -295,7 +295,13 @@
     U.uWorldP.value.set(GC.rad(lat0), GC.rad(lon0), R.worldOn);
     var wx = (R.wxOn ? R.wxW || 0 : 0) * F.regionMix;          // not over a cover set by hand
     R.wxUsed = wx;
-    U.uWx.value.set(wx, R.wxP0 || 0, R.wxHours || 0, R.cloudsOn === 0 ? 0 : 1);
+    U.uWx.value.set(wx, R.wxP0 || 0, R.wxHours || 0, R.cloudsOn === 0 ? 0 : F.globeCloud);
+    // the Sun as seen from under the camera: from the place's east-up-south frame, through the Earth's, into the camera's
+    var fr = function (la, lo) { var a = GC.rad(la), o = GC.rad(lo), sa = Math.sin(a), ca = Math.cos(a), so = Math.sin(o), co = Math.cos(o);
+      return [[-so, co, 0], [ca * co, ca * so, sa], [sa * co, sa * so, -ca]]; };        // east, up, south
+    var from = fr(R.place.lat, R.place.lon), to = fr(lat0, lon0), sd = F.sunDir;
+    var sw = [0, 1, 2].map(function (i) { return sd[0] * from[0][i] + sd[1] * from[1][i] + sd[2] * from[2][i]; });
+    s3(U.uSunG, to.map(function (ax) { return ax[0] * sw[0] + ax[1] * sw[1] + ax[2] * sw[2]; }));
     U.uGlobe.value = GC.smooth(500, 900, R.cam.alt);
     U.uSatW.value = R.satW || 0; U.uStarsOn.value = R.starsOn ? 1 : 0; U.uStarEq.value = R.starsOn && R.starsEq ? 1 : 0; U.uOsmOn.value = R.osmOn ? 1 : 0;
     U.uWindOn.value = R.windOn ? (R.windW || 0) : 0; U.uWindT.value = R.windT || 0;

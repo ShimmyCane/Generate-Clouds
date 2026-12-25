@@ -250,7 +250,10 @@
     R.wxW = R.wxOn && R.cloudsOn !== 0 ? GC.smooth(2.5, 14, R.cam.alt) : 0;
     if (R.cam.alt < 2 || !S.data) return;
     var now = S.data.utcMs + S.simT * 1000, day = Math.floor(now / 86400000);
-    if (S.wx) { R.wxP0 = GC.WxMap.at(S.wx, S.place.lat, S.place.lon); R.wxHours = (now / 86400000 - S.wx.day - 0.5) * 24; }
+    if (S.wx) { R.wxHours = (now / 86400000 - S.wx.day - 0.5) * 24;
+      // read at the place with the same drift the shader uses (wxAt), so the pattern adds nothing right there
+      var drift = GC.lerp(-0.0035, 0.0058, GC.smooth(0.35, 0.75, Math.abs(GC.rad(S.place.lat)))) * R.wxHours;
+      R.wxP0 = GC.WxMap.at(S.wx, S.place.lat, S.place.lon - GC.deg(drift)); }
     if (S.wxBusy || Date.now() < S.wxRetry || (S.wx && S.wx.day === day)) return;
     S.wxBusy = true;
     GC.need('weathermap').then(function () {
@@ -493,10 +496,11 @@
   var TYPE_NAMES = { altocumulus: 'Altocumulus', altostratus: 'Altostratus', cirrus: 'Cirrus', cirrostratus: 'Cirrostratus', cirrocumulus: 'Cirrocumulus' };
   function pickAt(px, py) {
     var m = S.model && S.model.hourAt(S.simT); if (!m) return;
-    var s = m.summary, t = m.types, layer = null;
+    var s = m.summary, t = m.types, layer = null, shape = m.formKind && GC.Forms.KINDS[m.formKind];
     if (s.low > 0.02) layer = { H: (s.lowBase + s.lowTop) / 2, base: s.lowBase, top: s.lowTop, name: GC.LOW_TYPES[t.low].name };
     else if (s.mid > 0.02) layer = { H: s.midBase + 0.6, base: s.midBase, top: s.midBase + 1.2, name: TYPE_NAMES[t.mid] || 'Mid cloud' };
     else if (s.high > 0.02) layer = { H: s.highH, base: s.highH - 0.2, top: s.highH + 0.2, name: TYPE_NAMES[t.high] || 'High cloud' };
+    if (layer && shape && (m.formKind === 'lenticular') === (s.low <= 0.02)) layer.name = shape.name;
     if (!layer) { S.pick = 'No cloud in the data at this hour. Turn on the clouds, or move to where there is some.'; setPickText(); return; }
     // Where the tap's direction meets the layer; when it misses (the tap is above or below a layer the camera is in),
     // a point 4 km along the direction, held inside the layer.
@@ -536,7 +540,8 @@
   function commitMove() {
     clearTimeout(S.moveTimer); S.moveTimer = 0;
     var dx = R.cam.x, dz = R.cam.z; if (Math.hypot(dx, dz) < 0.3) return;
-    var lat = GC.clamp(S.place.lat - dz / 111.2, -89.9, 89.9), lon = ((S.place.lon + dx / (111.2 * Math.max(Math.cos(GC.rad(lat)), 0.05)) + 540) % 360) - 180;
+    var lat = GC.clamp(S.place.lat - dz / 111.19, -89.9, 89.9), east = S.place.lon + dx / (111.19 * Math.max(Math.cos(GC.rad(S.place.lat)), 0.05));   // as the renderer drew it
+    var lon = (((east + 180) % 360) + 360) % 360 - 180;
     R.cam.x = 0; R.cam.z = 0;
     movePlace({ name: 'Point ' + lat.toFixed(2) + ', ' + lon.toFixed(2), lat: lat, lon: lon });
   }
@@ -549,11 +554,15 @@
   var ALT_MID = 400, ALT_MAX = 12000, KNEE = 0.8;
   function altFromSlider(s) { return s <= KNEE ? Math.max(0.002, ALT_MID * Math.pow(s / KNEE, 3)) : ALT_MID * Math.pow(ALT_MAX / ALT_MID, (s - KNEE) / (1 - KNEE)); }
   function setAltSlider(a) { $('alt').value = a <= ALT_MID ? KNEE * Math.cbrt(Math.max(a, 0) / ALT_MID) : KNEE + (1 - KNEE) * Math.log(Math.min(a, ALT_MAX) / ALT_MID) / Math.log(ALT_MAX / ALT_MID); }
-  // Far out, the Earth is below: the view tips down to it, north up, on the way up, and goes back to how it was on the way down.
-  var FAR_ALT = 900, nearYaw = null;
+  // Far out, the Earth is below: from 400 to 900 km the view tips down to it and turns north up, and back again on the way down.
+  var TIP_ALT = 400, FAR_ALT = 900, nearView = null;
   function tipForHeight(was, now) {
-    if (now >= FAR_ALT && was < FAR_ALT) { nearYaw = R.cam.yaw; R.cam.yaw = 0; R.cam.pitch = -90; }
-    else if (now < FAR_ALT && was >= FAR_ALT) { if (nearYaw != null) R.cam.yaw = nearYaw; if (R.cam.pitch < -60) R.cam.pitch = -38; }
+    if (was <= TIP_ALT && now <= TIP_ALT) return;
+    if (was >= FAR_ALT && now >= FAR_ALT) return;                        // out there, look where you like
+    if (was <= TIP_ALT) nearView = { yaw: R.cam.yaw, pitch: R.cam.pitch };
+    var v = nearView || { yaw: R.cam.yaw, pitch: -38 }, w = GC.smooth(TIP_ALT, FAR_ALT, now);
+    R.cam.yaw = (v.yaw - (((v.yaw + 180) % 360) - 180) * w + 360) % 360;      // the short way round to north
+    R.cam.pitch = v.pitch + (-90 - v.pitch) * w;
   }
   function syncPlayback() {
     var tm = $('time'); tm.max = spanSec(); tm.step = Math.max(0.1, spanSec() / 600);
@@ -824,7 +833,8 @@
     $('mkLightning').checked = !!S.ov.lightning;
     document.querySelectorAll('[data-feature]').forEach(function (b) { b.classList.toggle('on', !!b.dataset.feature && !!S.ov.feature && S.ov.feature.kind === b.dataset.feature); });
     var form = S.ov.form ? S.ov.form.kind || S.ov.form : '';
-    document.querySelectorAll('[data-form]').forEach(function (b) { b.classList.toggle('on', b.dataset.form === form); });
+    document.querySelectorAll('[data-form]').forEach(function (b) { b.classList.toggle('on', b.dataset.form === (form || (S.ov.formNone ? 'none' : ''))); });
+    if (!form && !S.ov.formNone) $('mkFormNote').textContent = '';
   }
   function placeFeature(kind) {
     var T = GC.Terrain, y = GC.rad(R.cam.yaw), dist = kind === 'microburst' ? 9 : 5, x, z, found = false;
@@ -849,6 +859,9 @@
   function setForm(kind) {
     if (!GC.Forms || !S.data) return;
     var k = GC.Forms.KINDS[kind];
+    if (S.ov.forcedType) { S.ov.lowType = null; S.ov.forcedType = false; }
+    if (S.ov.forcedRain) { S.ov.precip = null; S.ov.forcedRain = false; }
+    S.ov.formNone = !k;
     if (k) {
       S.ov.form = { kind: kind, az: R.cam.yaw, t0: S.data.utcMs + S.simT * 1000 }; S.ov.noForms = false;
       if (S.ov.feature) S.ov.feature = null;
@@ -1130,7 +1143,7 @@
     var where = O.on ? 'Orbiting · ' + Math.round(O.D) + ' km out · ' : S.onGround ? 'On the ground · ' : '';
     $('hud').textContent = where + 'Looking ' + GC.compass(R.cam.yaw) + ', ' + Math.abs(Math.round(R.cam.pitch)) + '° ' + (R.cam.pitch >= 0 ? 'up' : 'down') +
       ' · Sun ' + GC.compass(f.sunAz) + ' ' + Math.round(f.sunEl) + '°' + (R.cam.fov < 60 ? ' · zoom ' + (70 / R.cam.fov).toFixed(1) + '×' : '') +
-      (!R.cloudsOn ? '' : R.satW > 0.5 ? ' · satellite picture' : (R.wxOn && R.cam.alt > 500) || R.wxUsed > 0.5 ? ' · weather patterns made-up' : '') +
+      (!R.cloudsOn ? '' : R.satW > 0.5 ? ' · satellite picture' : (R.wxOn && R.cam.alt > 500) || R.wxUsed > 0.02 ? ' · weather patterns made-up' : '') +
       (S.arrive ? '' : !R.full ? ' · quick picture, full one coming' : S.sharp ? ' · sharp' : R.fineOn ? ' · sharpening ' + Math.round(R.fineProgress() * 100) + '%' : '') + th;
   }
   GC.debug = function () {

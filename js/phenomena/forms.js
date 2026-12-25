@@ -43,7 +43,8 @@
   // The one rule that draws a shape from the data: an evening by the sea with humid, nearly still air and low cloud.
   F.coastRule = function (c) {
     var wx = c.wx, ov = c.ov, sp = c.sp;
-    if (ov.noForms || ov.lowType || ov.low != null || ov.precip || ov.feature) return null;
+    if (ov.noForms || ov.lowType || ov.precip || ov.feature) return null;
+    if (['low', 'mid', 'high', 'haze', 'windS', 'windD'].some(function (k) { return ov[k] != null; })) return null;    // weather set by hand: the rule reads data only
     var td = wx.td == null ? wx.t - (100 - wx.rh) / 5 : wx.td;
     var evening = sp.el > -5 && sp.el < 16 && sp.az > 180;
     var marine = wx.rh >= 72 && wx.t - td <= 7 && wx.wind.s <= 4.5 && c.covLow >= 0.35;
@@ -76,7 +77,7 @@
     '  float bil = abs(2.0 * n1 - 1.0) * 0.6 + abs(2.0 * n2 - 1.0) * 0.4;       // rounded bumps, 0..1',
     '  float d = 0.0;',
     '  if (kind < 1.5) {                               // coastal wave cloud: a sheet with a tall front that leans over',
-    '    float crest = exp(-pow((u - 0.75) / 0.7, 2.0)) * (0.7 + 0.6 * noise(vec3(v * 0.55, seed, 9.0)));',
+    '    float cu = (u - 0.75) / 0.7, crest = exp(-cu * cu) * (0.7 + 0.6 * noise(vec3(v * 0.55, seed, 9.0)));',
     '    float lean = max(h - 0.55, 0.0) * 1.6 * min(crest, 1.0);',
     '    float roof = 0.52 + 0.42 * crest + 0.05 * sin(u * 2.4 + v * 0.3) + (bil - 0.4) * 0.34;',
     '    float floor0 = 0.24 + 0.05 * n1;',
@@ -181,7 +182,7 @@
         dist: hand && hand.dist != null ? hand.dist : k.dist, seed: 3 + (c.rnd ? c.rnd(9) : 0.5) * 40,
         summary: k.n === 6 ? { mid: 0.5, midBase: k.base } : { low: 0.8, lowBase: k.base, lowTop: k.top } };
       if (hand) c.R.push({ icon: '🖐️', head: 'Made-up: ' + k.name, text: SAY[got.kind] + ' Placed by hand (Weather maker or Cloud atlas). No weather feed reports this shape, so it is drawn from how it is described, not from data.' });
-      else c.R.push({ icon: '🌊', head: k.name + ' (a rule, not an observation)', text: SAY.bank + ' Drawn because it is evening, the sea is ' + Math.max(1, Math.round(got.sea)) + ' km to the ' + GC.compass(got.az) +
+      else c.R.push(st.line = { icon: '🌊', head: k.name + ' (a rule, not an observation)', text: SAY.bank + ' Drawn because it is evening, the sea is ' + Math.max(1, Math.round(got.sea)) + ' km to the ' + GC.compass(got.az) +
         ', the air is humid (' + Math.round(c.wx.rh) + '%) and nearly still (' + c.wx.wind.s.toFixed(0) + ' m/s), and the data reports low cloud. The data says nothing about its shape or where its edge is.' });
       return st;
     },

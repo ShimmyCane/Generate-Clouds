@@ -73,11 +73,9 @@ jobs:
           overwrite: true    # so that "Re-run jobs" can attach it again
       - name: Launch it in the simulator
         timeout-minutes: 35    # above the sum of the script's own limits, which only warn
-        env:
-          SMOKE_SECONDS: 90
         run: |
           bash ios/build.sh --simulator
-          bash ios/smoke.sh dist/simulator/GenerateClouds.app dist/smoke
+          SMOKE_SECONDS=90 bash ios/smoke.sh dist/simulator/GenerateClouds.app dist/smoke
       - name: TEMPORARY, print the screenshot into the log
         if: always()
         run: |

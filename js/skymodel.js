@@ -318,6 +318,8 @@
         C: [highH, ch > 0.02 ? ch : 0, highT.stretch, highT.opacity], Cw: [vHigh[0] * simT, vHigh[1] * simT, highT.scale, Math.atan2(vHigh[1], vHigh[0])],
         regionMix: (ov.low == null && ov.mid == null && ov.high == null && !ov.noRegion) ? 1 : 0, midOn: midOn,
         vary: vary, cmix: cmix, ph: ph,
+        // the whole-Earth view follows a cover set by hand: none set to nothing leaves no cloud there either
+        globeCloud: (ov.low == null && ov.mid == null && ov.high == null) ? 1 : Math.min(1, 1.6 * Math.max(cl, cm, ch)),
         // Heaps stand on a level base; torn ones (fractus) keep the old, ragged rule. Cloud thinner than the cut is left out.
         heap: (lowKey === 'cumulus' || lowKey === 'congestus') && rag < 0.5 ? 1 : 0,
         cut: [(lowKey === 'cumulus' || lowKey === 'congestus') ? (rag >= 0.5 ? 0.05 : 0.12) : (lowKey === 'stratus' || lowKey === 'nimbostratus') ? 0 : 0.06, midKey === 'altostratus' ? 0 : 0.05],
@@ -330,7 +332,12 @@
       GC.Phenomena.shape(phState, Fr);                  // a cloud of one particular shape takes over a layer (js/phenomena/forms.js)
       return Fr;
     };
-    if (phState.forms && phState.forms.summary) Object.keys(phState.forms.summary).forEach(function (k) { model.summary[k] = phState.forms.summary[k]; });
+    var shaped = phState.forms;
+    if (shaped) {
+      // the shape's heights count; the cover stays what the data says, unless it says none
+      Object.keys(shaped.summary).forEach(function (k) { if (!((k === 'low' || k === 'mid') && model.summary[k] > 0.02)) model.summary[k] = shaped.summary[k]; });
+      model.formKind = shaped.kind; model.formLine = shaped.line || null;
+    }
     return model;
   };
   // A 24-hour sky: one model for each hour, joined at the hour. The winds carry each layer on across the
@@ -349,9 +356,13 @@
       acc = [[acc[0][0] + e.L0w[0], acc[0][1] + e.L0w[1]], [acc[1][0] + e.L1w[0], acc[1][1] + e.L1w[1]], [acc[2][0] + e.Cw[0], acc[2][1] + e.Cw[1]]];
       accE = [accE[0] + e.evol[0], accE[1] + e.evol[1], accE[2] + e.evol[2]];
     }
-    var first = models[0];
+    var first = models[0], reading = first.reading;
+    // the coastal wave may only arrive later in the time lapse: say so from the start
+    var later = models.findIndex(function (m) { return m.formLine; });
+    if (later > 0 && !first.formLine) reading = reading.concat({ icon: models[later].formLine.icon, head: 'Later: ' + models[later].formLine.head,
+      text: 'From ' + later + ' h into this time lapse. ' + models[later].formLine.text });
     var tm = {
-      models: models, n: n, startMs: tl.startMs, place: place, utcMs: first.utcMs, reading: first.reading, types: first.types,
+      models: models, n: n, startMs: tl.startMs, place: place, utcMs: first.utcMs, reading: reading, types: first.types,
       precipKind: first.precipKind, vary: first.vary, cmix: first.cmix, summary: first.summary, wx: first.wx,
       hourAt: function (simT) { return models[Math.min(n - 1, Math.max(0, Math.floor(simT / 3600)))]; },
       hourIndex: function (simT) { return Math.min(n - 1, Math.max(0, Math.floor(simT / 3600))); },

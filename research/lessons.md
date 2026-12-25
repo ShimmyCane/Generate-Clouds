@@ -151,4 +151,6 @@ The model draws a sky with many rules written by hand. From 0.8.4 to 0.9.1 each 
 - **Did not work:** billows drawn as long rows seen face on (they read as stripes). A curl shows only side on, so make the row thin front to back.
 - **Agents:** research, the workflow and the testing ran beside the drawing work, each with its own files. Their findings were checked before use.
 - **Not done:** a real device, a real graphics card, the primary papers (blocked here), the satellite picture.
+- **A new threshold needs the zero case.** The flat outline drew heaps under a sky reported clear; the renders all had cloud, so only a tester asking for none found it.
+- **Sample a moving map the same way everywhere.** The pattern's value at the place was read without its drift and put cloud over a clear city.
 

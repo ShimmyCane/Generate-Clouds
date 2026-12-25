@@ -81,6 +81,7 @@ uniform vec3 uStarAx[3];         // the x, y and z axes of the view, as equatori
 uniform sampler2D uSat;          // cloud cover of the whole Earth from a satellite picture, 720 x 360, north at the top, red = cover
 uniform float uSatW;             // how much the satellite cover counts: 0 near the ground, 1 from space
 uniform vec4 uWx;                // made-up weather patterns (js/weathermap.js): how much they count, their cover at the place, hours of drift, clouds shown
+uniform vec3 uSunG;              // the Sun from under the camera, not from the place (they differ after a pan at Earth)
 uniform float uGlobe;            // how much of the picture is the whole-Earth view: 0 below 500 km, 1 above 900 km
 uniform sampler2D uOsm;          // ground colours from map tiles, on the fine map's grid (row 0 = north)
 uniform float uOsmOn;            // 1 when the map colours are loaded
@@ -308,6 +309,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
       d = mix(d, dA, l1); d = mix(d, dB, l2); d = mix(d, dC, l3);
     }
   }
+  if (flat0) d *= smoothstep(0.0, 0.15, az);      // no cover reported, no heaps
   return d * mix(1.0, 1.0 / lt, 0.6) * in0;      // short cells are denser, so they stay solid
 }
 float hg(float mu, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * mu, 1.5)); }
@@ -857,17 +859,17 @@ vec3 globeView(vec3 rd, float jit) {
     float grain = 0.5 * noise(q * 42.0) + 0.3 * noise(q * 110.0 + 7.0) + 0.2 * noise(q * 260.0 + 3.0) - 0.5;
     float cv = clamp(cover + grain * 3.2 * min(cover, 1.0 - cover), 0.0, 1.0);
     float a = smoothstep(0.25, 0.92, cv) * uWx.w;
-    float sun = dot(n, uSunDir); float day = smoothstep(-0.09, 0.2, sun);
+    float sun = dot(n, uSunG); float day = smoothstep(-0.09, 0.2, sun);
     vec3 light = mix(vec3(1.0, 0.56, 0.34), vec3(1.0), smoothstep(0.0, 0.35, sun));
     vec3 surf = mix(ground * 1.25, vec3(0.62 + 0.3 * smoothstep(0.55, 1.0, cv)), a);
     col = surf * light * (0.08 * day + 1.05 * max(sun, 0.0)) + surf * vec3(0.0025, 0.004, 0.008);    // the night side is dim, not black
     float edge = pow(1.0 - clamp(dot(n, -rd), 0.0, 1.0), 2.5);                // more air is looked through toward the rim
     col = mix(col, vec3(0.24, 0.46, 0.92) * day, edge * 0.7) + vec3(0.008, 0.018, 0.045) * day;
   } else {
-    col = stars(rd) * 0.35 * (1.0 - smoothstep(0.9999, 0.99999, dot(rd, uSunDir)));
-    col += vec3(1.0, 0.96, 0.9) * 8.0 * smoothstep(cos(max(0.0075, 2.0 * uPix)), cos(max(0.0045, 0.8 * uPix)), dot(rd, uSunDir));
+    col = stars(rd) * 0.35 * (1.0 - smoothstep(0.9999, 0.99999, dot(rd, uSunG)));
+    col += vec3(1.0, 0.96, 0.9) * 8.0 * smoothstep(cos(max(0.0075, 2.0 * uPix)), cos(max(0.0045, 0.8 * uPix)), dot(rd, uSunG));
     float above = sqrt(max(dot(ro, ro) - b * b, 0.0)) - RE;                    // how high the line of sight passes
-    if (b < 0.0 && above > 0.0) col += vec3(0.22, 0.45, 1.0) * exp(-above / 75.0) * smoothstep(-0.12, 0.2, dot(normalize(ro - rd * b), uSunDir));
+    if (b < 0.0 && above > 0.0) col += vec3(0.22, 0.45, 1.0) * exp(-above / 75.0) * smoothstep(-0.12, 0.2, dot(normalize(ro - rd * b), uSunG));
   }
   col = 1.0 - exp(-col * 1.7);                                                  // no exposure from the place: lit by the sun as it stands
   return pow(col, vec3(1.0 / 2.2)) + (jit - 0.5) / 255.0;
