@@ -75,11 +75,7 @@ jobs:
         timeout-minutes: 35    # above the sum of the script's own limits, which only warn
         run: |
           bash ios/build.sh --simulator
-          SMOKE_SECONDS=90 bash ios/smoke.sh dist/simulator/GenerateClouds.app dist/smoke
-      - name: TEMPORARY, print the screenshot into the log
-        if: always()
-        run: |
-          sips -Z 480 -s format jpeg -s formatOptions 60 dist/smoke/screen.png --out small.jpg && echo SHOT-BEGIN && base64 -i small.jpg | fold -w 200 && echo SHOT-END
+          bash ios/smoke.sh dist/simulator/GenerateClouds.app dist/smoke
       - uses: actions/upload-artifact@v6
         if: always()
         with:
