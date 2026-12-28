@@ -6,8 +6,11 @@
 
 ## Built (2.2.0)
 - Controls and read-outs on both pages fade after 10 seconds; a touch brings them back and presses nothing.
-- Night sky: a 👁️ button above ⚙️ hides everything but the sky.
+- Night sky: a 👁️ button above ⚙️ hides the controls.
 - Crashes: longer rests and fewer pixels for the sharp picture on touch devices; no 8192 panorama there; after a crash, lighter drawing and a line in ⚙️; a lost 3-D view restarts the page.
+
+## Follow-up
+3. "The hide all button should still show the star names and constellation lines." Done.
 
 ## Not known
 The cause of the crashes: not reproduced (no iPad or WebKit here).

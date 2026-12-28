@@ -37,7 +37,7 @@ Pick a place and a moment and see its sky. Learn why it looks that way. Take the
 | bottom | restart, play, speed, time; height, Ground / Inside / Above / Space / Earth, movement modes | two rows |
 | lower left | joystick | only on the ground |
 | bottom right | ⚙️ | night sky link, settings, database, notes, errors |
-| night sky, above ⚙️ | 👁️ | hides everything but the sky; press again to bring it back |
+| night sky, above ⚙️ | 👁️ | hides the controls and read-outs, keeping star names and constellation lines; press again to bring them back |
 
 Left alone for 10 seconds, the controls and read-outs on both pages fade out. A touch brings them back and presses nothing. They stay while a sheet or ⚙️ is open.
 

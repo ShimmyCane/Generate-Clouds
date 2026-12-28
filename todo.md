@@ -182,5 +182,4 @@
 ## 2.2 (iPad): to confirm on the device
 - [ ] Does it still crash? If so, what does ⚙️ say it was doing?
 - [ ] Is 10 seconds the right wait before the controls fade?
-- [ ] Night sky 👁️: should the constellation lines and names stay while the buttons are hidden?
 

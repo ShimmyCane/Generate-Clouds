@@ -517,7 +517,8 @@ Feature: Generate Clouds
     @seen
     Scenario: Hide everything
       When I press the eye button above ⚙️
-      Then only the sky and that button remain, with no controls, lines or names
+      Then the controls and read-outs go, leaving that button
+      And the constellation lines and names stay as I had set them
       And tapping the sky names nothing
       And pressing the button again brings everything back
 

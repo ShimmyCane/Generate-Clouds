@@ -50,7 +50,7 @@
 
   // ---------- the scene ----------
   var sky = $('sky'), over = $('over'), ctx = over.getContext('2d');
-  var clean = false;                                   // everything off the sky but the button that brings it back
+  var clean = false;                                   // the controls off the sky (lines and names stay), but for the button that brings them back
   var W = 0, H = 0, dpr = 1, dirty = true, scene = null, target = null, picked = null, glide = null;
   var fov = window.innerHeight > window.innerWidth ? 80 : 62;      // degrees from the bottom of the screen to the top
   function resize() {
@@ -85,8 +85,7 @@
   }
   function draw() {
     scene = build();
-    if (clean) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, over.width, over.height); }
-    else V.draw(ctx, scene);
+    V.draw(ctx, scene);
     return scene;
   }
   var hudAt = 0, noCompassTold = false, unsettledTold = false, elsewhereTold = false;
