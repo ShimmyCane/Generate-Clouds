@@ -341,6 +341,13 @@ Feature: Generate Clouds
       Then the panels and the bottom bar hide
       And the ☰ button brings both back
 
+    @seen
+    Scenario: Controls fade when left alone
+      When nothing is touched for 10 seconds
+      Then the title, the compass line, the bar and ⚙️ fade out
+      And the next touch brings them back without pressing any of them
+      But they stay while ⚙️ is open or a picture is being saved
+
     @code @device
     Scenario: Small screens
       Given the screen is narrower than 700 points
@@ -507,6 +514,20 @@ Feature: Generate Clouds
     Scenario: Getting there
       Then ⚙️ has a link to the night sky page
 
+    @seen
+    Scenario: Hide everything
+      When I press the eye button above ⚙️
+      Then the controls and read-outs go, leaving that button
+      And the constellation lines and names stay as I had set them
+      And tapping the sky names nothing
+      And pressing the button again brings everything back
+
+    @seen
+    Scenario: The night sky's controls fade too
+      When nothing is touched for 10 seconds
+      Then the controls and the eye button fade out
+      And the next touch brings them back without pressing any of them
+
     @code
     Scenario: The start box
       When I open the night sky page
@@ -577,3 +598,28 @@ Feature: Generate Clouds
     @device @not-yet
     Scenario: Speed on a phone
       Then the sharp picture is finished within a few seconds of resting
+
+  # ------------------------------------------------------------------ crashes
+  Rule: A crash leads to lighter drawing, not to another crash
+
+    @seen
+    Scenario: After a crash
+      Given the page stopped without being closed
+      When it opens again
+      Then it draws lighter
+      And ⚙️ says how often it stopped and what it was doing
+
+    @code @device
+    Scenario: The 3-D view is taken away
+      When the graphics card drops the picture
+      Then the page starts again by itself, at most once a minute
+
+    @code @device
+    Scenario: A tablet at rest
+      Given the sky is moving on its own on a tablet or phone
+      Then the sharp picture is redrawn no more than every 10 seconds
+
+    @device @not-yet
+    Scenario: No crashes
+      Then the app runs for half an hour on an iPad without stopping
+

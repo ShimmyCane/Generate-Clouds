@@ -56,6 +56,11 @@ What the history of this project teaches, across features. The detail for each f
 - **Preview the cheap picture first.** A flat map of the storms took half a second to redraw; the same change in the sky took minutes.
 - **When something is missing from a picture, look from above.** The cloud was there; the renderer's steps never reached it.
 
+## On a tablet (2.2)
+- **A page at rest is not idle.** The sharp picture was redrawn again and again with under a second between; a tablet needs long rests and fewer pixels.
+- **A crash nobody can reproduce needs a note from the device.** The page now records what it was doing and shows it in ⚙️.
+- **Fading controls must not be pressable.** The touch that wakes them would otherwise press a button nobody could see.
+
 ## Release (2.1)
 - **Put a workflow's decisions in scripts** that a test can feed made-up cases, with no GitHub and no Mac.
 - **Say what "rebuild" means in the version rule.** "Only a new major version" left ordinary merges without an app.
