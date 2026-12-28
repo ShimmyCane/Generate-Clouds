@@ -37,6 +37,9 @@ Pick a place and a moment and see its sky. Learn why it looks that way. Take the
 | bottom | restart, play, speed, time; height, Ground / Inside / Above / Space / Earth, movement modes | two rows |
 | lower left | joystick | only on the ground |
 | bottom right | ⚙️ | night sky link, settings, database, notes, errors |
+| night sky, above ⚙️ | 👁️ | hides everything but the sky; press again to bring it back |
+
+Left alone for 10 seconds, the controls and read-outs on both pages fade out. A touch brings them back and presses nothing. They stay while a sheet or ⚙️ is open.
 
 Touch targets are at least 48 points high. Controls keep clear of the notch and rounded edges.
 
@@ -105,7 +108,7 @@ A mouse drags as one finger; Shift or the right button looks; the wheel zooms.
 
 Worth deciding on before a rebuild:
 
-1. **The play button vanishes.** After 10 seconds the bottom bar hides with the panels, so play and the time slider go too. Only ☰ brings them back. Keeping the bar, or fading it, would be kinder.
+1. **The play button vanishes.** After 10 seconds the bottom bar hides with the panels, so play and the time slider go too. Only ☰ brings them back. Since 2.2 everything fades, but the bar and panels still need ☰ to come back.
 2. **⚙️ is a drawer for everything:** another page, time lapse, database sign-in, notes and errors.
 3. **The weather label is secretly a button** to ⚙️.
 4. **Live data waits for stillness.** Someone who keeps exploring can go on looking at a saved sky.

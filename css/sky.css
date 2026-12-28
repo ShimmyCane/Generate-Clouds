@@ -43,6 +43,12 @@ body.skyPage { background: #0b1830; }
 .redLight { display: none; position: fixed; inset: 0; z-index: 70; pointer-events: none; background: #ff2a14; mix-blend-mode: multiply; }
 body.red .redLight { display: block; }
 
+/* hide everything: a small round button above ⚙️. The map's credit stays: the map's licence asks for it. */
+.cleanBtn { position: fixed; right: calc(26px + env(safe-area-inset-right)); bottom: calc(102px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border-radius: 50%; z-index: 30;
+  font-size: 24px; background: var(--paper); border: 3px solid var(--ink); box-shadow: 0 3px 0 var(--ink); cursor: pointer; padding: 0; }
+body.clean :is(.top, .hud, .bar, .gear, .note) { display: none; }
+body.clean:not(.faded) .cleanBtn { opacity: 0.55; }
+@media (max-width: 700px) { .cleanBtn { bottom: calc(186px + env(safe-area-inset-bottom)); } }
 @media (max-width: 700px) { .skyPage .bar { bottom: calc(96px + env(safe-area-inset-bottom)); } }
 /* sideways: the bar in the middle reaches under the map's credit, so the credit goes up under the title */
 @media (min-width: 701px) and (max-height: 500px) { .mapCredit { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } }

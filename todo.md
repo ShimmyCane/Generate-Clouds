@@ -178,3 +178,9 @@
 - How long the first picture takes on a real computer. Headless software rendering took 8 to 12 s, mostly drawing; if it is slow on a real GPU too, the next thing to look at is building the shader.
 - Whether 4 s of quiet is the right wait.
 - City places: the Milky Way is still drawn at the Settings strength (rural by default), though a city would hide it.
+
+## 2.2 (iPad): to confirm on the device
+- [ ] Does it still crash? If so, what does ⚙️ say it was doing?
+- [ ] Is 10 seconds the right wait before the controls fade?
+- [ ] Night sky 👁️: should the constellation lines and names stay while the buttons are hidden?
+

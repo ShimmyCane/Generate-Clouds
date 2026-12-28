@@ -901,6 +901,7 @@
   ['pointerdown', 'pointerup', 'wheel', 'keydown', 'input', 'touchmove'].forEach(function (t) { document.addEventListener(t, function () { S.lastAct = performance.now(); }, { passive: true }); });
   document.addEventListener('pointermove', function (e) { if (e.buttons) S.lastAct = performance.now(); }, { passive: true });     // a long drag is not a quiet page
   function initExport() {
+    if (GC.touch) $('panoSize').querySelector('[value="8192"]').remove();     // too much memory for a tablet or phone
     function run(btn, job) {
       if (R.busy || !S.model) return;
       var resume = hold();
@@ -1007,6 +1008,13 @@
     });
     $('info').textContent = 'Generate Clouds ' + GC.VERSION + ' · Weather and air quality: Open-Meteo.com (CC BY 4.0), no key. Only a latitude, a longitude and a date are sent. · Earth picture: NASA Visible Earth (Blue Marble), via Wikimedia Commons, CC BY-SA 3.0 · Cloud picture from space: NASA GIBS (public domain), one a day · Map colours: © OpenStreetMap contributors (ODbL), a few tiles per place · Stars and figures: d3-celestial data (BSD) · Ground heights: Open-Meteo elevation (Copernicus DEM) · Sea: Open-Meteo marine.';
     GC.onError = renderErrors;
+    var g = GC.guard, guardNote = function () {
+      $('guardBox').hidden = !g.crashes;
+      $('guardNote').textContent = 'The app stopped unexpectedly ' + g.crashes + (g.crashes === 1 ? ' time' : ' times') + ', last while ' + g.lastCrash + '.' +
+        (g.level ? ' Drawing is lighter for now.' : '') + (g.skipFull ? ' The full picture is switched off.' : '');
+    };
+    guardNote();
+    $('guardReset').addEventListener('click', function () { g.reset(); location.reload(); });
     renderSettings();
   }
 
@@ -1118,7 +1126,7 @@
     if (S.drift && now - uiT > 500) { uiT = now; updateUi(); }
     if (!R.full || (S.playing && !S.drift)) return;
     var still = !S.sharp && now - S.still > 450;
-    var moveOn = S.drift && S.sharp && now - passEnd > Math.max(600, passMs);     // rest at least as long as the last picture took
+    var moveOn = S.drift && S.sharp && now - passEnd > (GC.touch ? Math.max(10000, 3 * passMs) : Math.max(600, passMs));   // rest at least as long as the last picture took; a tablet much longer (heat, memory)
     if (!(S.soft || still || moveOn)) return;
     S.soft = false; compose(); drawFigures();
     if (R.fineStart()) passAt = now;
@@ -1148,7 +1156,7 @@
   }
   GC.debug = function () {
     var tl = S.data && S.data.tl;
-    return { version: GC.VERSION, arriving: S.arrive ? S.arrive.k : null, drift: S.drift, full: R.full, frameMs: Math.round(R.frameMs), pending: S.wantFetch, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
+    return { version: GC.VERSION, light: GC.guard.level, crashes: GC.guard.crashes, arriving: S.arrive ? S.arrive.k : null, drift: S.drift, full: R.full, frameMs: Math.round(R.frameMs), pending: S.wantFetch, simT: S.simT, playing: S.playing, span: spanSec(), play: playSec(), rate: rate(), nav: S.nav, zone: zoneOf(), loops: S.loops, autoLeft: S.autoLeft,
       source: tl && (S.preset ? 'atlas' : tl.source), hours: tl && tl.hours.length, hour: S.model && S.model.hourIndex(S.simT), place: S.place, local: S.data && S.data.localStr,
       types: S.model && S.model.types, summary: S.model && S.model.hourAt(S.simT).summary,
       cam: { yaw: R.cam.yaw, pitch: R.cam.pitch, fov: R.cam.fov, alt: R.cam.alt }, orbit: { on: O.on, turning: O.turning, turned: O.turned, D: O.D, phi: O.phi, th: O.th, fx: O.fx, fz: O.fz, hF: O.hF, yawOff: O.yawOff, pitchOff: O.pitchOff },
@@ -1183,8 +1191,9 @@
   function start() {
     fitBar(); initPanels(); initGear(); initPlace(); initMap(); initMaker(); initAdjust(); initBar(); initExport(); initJoy();
     if (!R.init($('sky'))) { $('noGl').hidden = false; hideCard(0); setPill('sample', '⚠️ No 3-D'); later(); return; }
-    R.onLost = function () { $('noGl').textContent = 'The 3-D view was lost (the graphics card ran out of memory or restarted). Reload the page.'; $('noGl').hidden = false; };
-    initLook(); applyRelief(); R.cloudsOn = +GC.settings.clouds; R.onWorld = changed;    // a new picture to draw from, or the full shader
+    R.onLost = function () { if (GC.guard.reload()) return; $('noGl').textContent = 'The 3-D view was lost (the graphics card ran out of memory or restarted). Reload the page.'; $('noGl').hidden = false; };
+    initLook(); applyRelief();
+    GC.autoFade(function () { return !$('drawer').hidden || R.busy || !$('cancelVideo').hidden; }); R.cloudsOn = +GC.settings.clouds; R.onWorld = changed;    // a new picture to draw from, or the full shader
     ['pointerdown', 'wheel', 'keydown'].forEach(function (t) { window.addEventListener(t, function () { endArrive(true); hideCard(0); }, { capture: true, passive: true }); });
     var lastUsed = GC.store.get('gc.last', null);
     if (lastUsed && lastUsed.place && typeof lastUsed.place.lat === 'number') { S.place = lastUsed.place; if (lastUsed.when && (lastUsed.when.now || lastUsed.when.local)) S.when = lastUsed.when; }

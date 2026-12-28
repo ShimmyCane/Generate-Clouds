@@ -159,6 +159,11 @@ input[type="range"] { width: 100%; height: 36px; accent-color: var(--deep); marg
   .bar .barRow:last-child { flex-wrap: wrap; }
   .errorsPanel { right: calc(16px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); }
 }
+/* 2.2: left alone, the controls fade away; a touch brings them back (GC.autoFade, js/core.js) */
+.top, .hud, .gear, .bar, .panels, .joy, .pick, .cleanBtn { transition: opacity 0.6s; }
+body.faded :is(.top, .hud, .gear, .bar, .panels, .joy, .pick, .cleanBtn) { opacity: 0; }
+body:is(.faded, .waking) :is(.top, .hud, .gear, .bar, .panels, .joy, .pick, .cleanBtn), body:is(.faded, .waking) :is(.top, .bar, .panels) * { pointer-events: none; }
+
 /* 0.7.0: the star figures layer (above the sky, below the panels), the tap label for a picked cloud */
 #figures { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
 .pick { position: fixed; right: calc(12px + env(safe-area-inset-right)); top: calc(64px + env(safe-area-inset-top)); max-width: min(360px, 62vw); z-index: 16;

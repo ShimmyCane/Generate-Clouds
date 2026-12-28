@@ -50,6 +50,7 @@
 
   // ---------- the scene ----------
   var sky = $('sky'), over = $('over'), ctx = over.getContext('2d');
+  var clean = false;                                   // everything off the sky but the button that brings it back
   var W = 0, H = 0, dpr = 1, dirty = true, scene = null, target = null, picked = null, glide = null;
   var fov = window.innerHeight > window.innerWidth ? 80 : 62;      // degrees from the bottom of the screen to the top
   function resize() {
@@ -60,7 +61,7 @@
   // The parts of the screen the buttons and the heading cover, for the labels to keep out of.
   var reserved = [];
   function reserve() {
-    reserved = [document.querySelector('.top'), $('gear'), document.querySelector('.bar'), $('hud'), $('mapCredit')].map(function (el) {
+    reserved = [document.querySelector('.top'), $('gear'), document.querySelector('.bar'), $('hud'), $('mapCredit'), $('clean')].map(function (el) {
       var b = el.getBoundingClientRect(); return [b.left, b.top, b.width, b.height];
     }).filter(function (b) { return b[2] > 0; });
   }
@@ -84,7 +85,8 @@
   }
   function draw() {
     scene = build();
-    V.draw(ctx, scene);
+    if (clean) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, over.width, over.height); }
+    else V.draw(ctx, scene);
     return scene;
   }
   var hudAt = 0, noCompassTold = false, unsettledTold = false, elsewhereTold = false;
@@ -143,7 +145,7 @@
   function up(e) {
     if (!pts[e.pointerId]) return;
     delete pts[e.pointerId];
-    if (e.type === 'pointerup' && !count() && moved < 8 && Date.now() - downAt < 500 && scene) show(V.pick(scene, e.clientX, e.clientY));
+    if (e.type === 'pointerup' && !count() && moved < 8 && Date.now() - downAt < 500 && scene && !clean) show(V.pick(scene, e.clientX, e.clientY));
   }
   over.addEventListener('pointerup', up);
   over.addEventListener('pointercancel', up);
@@ -299,6 +301,12 @@
   document.querySelectorAll('[data-dark]').forEach(function (b) { b.addEventListener('click', function () { opt.dark = b.dataset.dark; change(); }); });
   document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closeSheets); });
   $('gear').addEventListener('click', function () { open('setSheet'); });
+  $('clean').addEventListener('click', function () {
+    clean = !clean; closeSheets(); hideInfo();
+    document.body.classList.toggle('clean', clean);
+    $('clean').setAttribute('aria-pressed', String(clean)); $('clean').setAttribute('aria-label', clean ? 'Show everything' : 'Hide everything');
+    reserve(); dirty = true;
+  });
   $('find').addEventListener('click', function () { open('findSheet'); });
   $('tonight').addEventListener('click', function () { open('tonightSheet'); });
   $('findText').addEventListener('input', search);
@@ -357,7 +365,6 @@
   // ---------- start ----------
   O.declination = GC.declination(place.lat, place.lon, nowMs());
   if (!GC.SkyScene.init(sky)) { note('This browser cannot draw the sky (WebGL is off).', 0); return; }
-  GC.Renderer.onLost = function () { note('The picture was lost (graphics memory). Reload the page.', 0); };
   resize();
   // the first view faces south (north below the equator), or the Moon when it is up
   (function () {
@@ -366,5 +373,7 @@
     O.alt = m.alt > 10 ? Math.min(m.alt, 55) : 35;
   })();
   syncSettings();
+  GC.autoFade(function () { return !$('start').hidden || SHEETS.some(function (id) { return !$(id).hidden; }); });
+  GC.Renderer.onLost = function () { if (!GC.guard.reload()) note('The picture was lost (graphics memory). Reload the page.', 0); };
   requestAnimationFrame(tick);
 })();

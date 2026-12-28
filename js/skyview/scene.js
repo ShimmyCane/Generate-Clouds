@@ -41,7 +41,7 @@
   }
   // Every star down to the limit, right ascension across and declination up: one picture for any place and moment.
   function picture(limit) {
-    var W = GC.settings.quality === 'low' ? 2048 : 4096, H = W / 2, perDeg = W / 360, dots = {};
+    var W = GC.settings.quality === 'low' || GC.guard.level ? 2048 : 4096, H = W / 2, perDeg = W / 360, dots = {};
     var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     var g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter';
     GC.Astro.catalog().stars.forEach(function (s) {

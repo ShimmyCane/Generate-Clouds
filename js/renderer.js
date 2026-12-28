@@ -15,7 +15,11 @@
     high: { steps: 96, lsteps: 6, maxScale: 1.0, tsteps: 90, tgrow: 0.07 }
   };
   var EXPORT_Q = { steps: 200, lsteps: 7, tsteps: 150, tgrow: 0.05 };
-  var FINE_Q = { steps: 320, lsteps: 8, tsteps: 170, tgrow: 0.045 }, STRIPS = 12, FINE_PIXELS = 2600000;
+  var STRIPS = 12;
+  // The sharp picture: a computer's, a tablet's or phone's, and lighter still after a crash (GC.guard).
+  var FINE = [{ steps: 320, lsteps: 8, tsteps: 170, tgrow: 0.045, pixels: 2600000 }, { steps: 240, lsteps: 6, tsteps: 150, tgrow: 0.05, pixels: 1600000 },
+    { steps: 180, lsteps: 5, tsteps: 120, tgrow: 0.06, pixels: 1000000 }, { steps: 120, lsteps: 4, tsteps: 90, tgrow: 0.07, pixels: 600000 }];
+  function fineQ() { var l = GC.guard.level; return FINE[l ? l + 1 : GC.touch ? 1 : 0]; }
   var G = GC.GL, gpu, canvas, U, quick, full, mixer, sharp = null, under = null, fence = null, drawnAt = 0, lost = false;
   var MIN_SCALE = 0.2, SCALE_KEY = 'gc.scale';
   R.cam = { yaw: 0, pitch: 15, fov: 70, alt: 0.002, x: 0, z: 0 };     // x east, z south, km from the chosen place
@@ -222,7 +226,7 @@
   };
 
   R.setQuality = function (q) {
-    R.q = QUALITY[q] || QUALITY.med;
+    R.q = GC.guard.level > 1 ? QUALITY.low : QUALITY[q] || QUALITY.med;
     R.scale = Math.min(R.scale, R.q.maxScale);
     if (R.scale < MIN_SCALE) R.scale = MIN_SCALE;
     R.resize();
@@ -244,6 +248,7 @@
   // ---------- the two shaders, and the card's pace ----------
   function startFull() {
     if (full || !gpu || lost) return;
+    GC.guard.stage('building the full picture');
     full = R.only ? quick : gpu.program(GC.VERT, GC.FRAG);
   }
   function useFull(wait) {                          // true once the full shader can be drawn with
@@ -251,13 +256,13 @@
     startFull();
     if (!full || (!wait && !full.ready())) return false;
     if (!full.finish()) { if (!full.told) { full.told = true; GC.logError('The full sky picture could not be built; the simple one stays. ' + full.failed); } return false; }
-    R.full = true; if (R.onWorld) R.onWorld();
+    R.full = true; GC.guard.stage('showing the full picture'); if (R.onWorld) R.onWorld();
     return true;
   }
   // Called once a frame. The full shader is started after the first simple picture, so that one is not held up.
   // quiet: the page has been left alone. A device that cannot build in the background stops while it builds, so it waits for that.
   R.poll = function (quiet) {
-    if (R.full || !gpu || R.busy || lost) return;
+    if (R.full || !gpu || R.busy || lost || GC.guard.skipFull) return;
     if (!full) { if (R.frames > 0 && ++R.after > 2) startFull(); return; }
     if (gpu.parallel || quiet) useFull(false);
   };
@@ -354,11 +359,12 @@
   R.fineStart = function () {
     if (!R.ok || R.busy || !R.full || lost) return false;
     var dpr = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth * dpr, h = canvas.clientHeight * dpr;
-    var k = Math.min(1, Math.sqrt(FINE_PIXELS / (w * h)));
+    var k = Math.min(1, Math.sqrt(fineQ().pixels / (w * h)));
     var est = (R.frameMs || 30) * (w * k * h * k) / Math.max(canvas.width * canvas.height, 1) * 2.5;     // ms for the whole sharp picture, roughly
     if (est > 6000) { k *= Math.sqrt(6000 / est); est = 6000; }
     if (!mixer) mixer = gpu.program('varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position, 0.0, 1.0); }',
       'precision highp float; varying vec2 vUv; uniform sampler2D uFrom; uniform sampler2D uTo; uniform float uK; void main() { gl_FragColor = mix(texture2D(uFrom, vUv), texture2D(uTo, vUv), uK); }');
+    GC.guard.stage('sharpening');
     R.fineStop(true);
     under = gpu.grab();                            // the picture on screen now
     size(w * k, h * k);
@@ -376,8 +382,9 @@
     rows = GC.clamp(rows, 1, H / STRIPS);
     var n = Math.min(Math.max(1, Math.round(rows)), H - row);
     frameUniforms();
-    U.uSteps.value = FINE_Q.steps; U.uLSteps.value = FINE_Q.lsteps; U.uFineK.value = 0.2;
-    U.uTSteps.value = FINE_Q.tsteps; U.uTGrow.value = FINE_Q.tgrow;
+    var q = fineQ();
+    U.uSteps.value = q.steps; U.uLSteps.value = q.lsteps; U.uFineK.value = 0.2;
+    U.uTSteps.value = q.tsteps; U.uTGrow.value = q.tgrow;
     gpu.bind(sharp);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, H - row - n, canvas.width, n);
     gpu.draw(full, U);
@@ -390,7 +397,7 @@
   R.fade = function (k) {
     if (!R.fineOn) return;
     mixed(under, sharp.tex, k);
-    if (k >= 1) { R.fineOn = false; row = 0; under.dispose(); under = null; }
+    if (k >= 1) { R.fineOn = false; row = 0; under.dispose(); under = null; GC.guard.stage('resting'); }
   };
   // Give the sharp pass up (keep: the canvas stays at its size).
   R.fineStop = function (keep) {
@@ -415,8 +422,9 @@
     U.uPix.value = proj ? Math.PI / H : 2 * U.uTanFov.value / H; U.uFineK.value = 0.3;
     U.uTSteps.value = EXPORT_Q.tsteps; U.uTGrow.value = EXPORT_Q.tgrow;
     R.busy = true;
+    GC.guard.stage('saving a picture');
     var i = 0;
-    function done() { R.busy = false; rt.dispose(); gpu.bind(null); }
+    function done() { R.busy = false; rt.dispose(); gpu.bind(null); GC.guard.stage('resting'); }
     return new Promise(function (resolve, reject) {
       function next() {
         try {
