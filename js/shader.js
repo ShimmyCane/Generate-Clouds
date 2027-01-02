@@ -367,7 +367,16 @@ vec4 marchVol(vec3 ro, vec3 rd, vec2 span, vec4 A, vec4 B, vec4 W, vec3 sunC, ve
 #ifdef QUICK
       for (int j = 0; j < 2; j++) { lp += uKeyDir * ls * 2.0; od += cloudD(lp, A, B, W, 1) * min(ls * 3.0, lsMax * 3.0); ls *= 2.6; }
 #else
-      for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uKeyDir * ls; od += cloudD(lp, A, B, W, 1) * min(ls, lsMax); ls *= 1.7; }
+      // Once the ray is 30% filled, what lies behind shows through less, so two taps toward the Sun stand in for all of them there
+      // (Horizon Zero Dawn's clouds, Advances 2015). Each tap sits at the mean place of its half of the steps and counts their whole
+      // length, so the same stretch of cloud is crossed and the shade comes out the same on average. In front, all the steps.
+      if (T < 0.7) {
+        float xa = 0.0; float wa = 0.0; float xb = 0.0; float wb = 0.0; float x = 0.0; float s = ls; int nh = (uLSteps + 1) / 2;
+        for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; x += s; float w = min(s, lsMax); if (j < nh) { xa += x * w; wa += w; } else { xb += x * w; wb += w; } s *= 1.7; }
+        if (wa > 0.0) od += cloudD(p + uKeyDir * (xa / wa), A, B, W, 1) * wa;
+        if (wb > 0.0) od += cloudD(p + uKeyDir * (xb / wb), A, B, W, 1) * wb;
+      }
+      else { for (int j = 0; j < 8; j++) { if (j >= uLSteps) break; lp += uKeyDir * ls; od += cloudD(lp, A, B, W, 1) * min(ls, lsMax); ls *= 1.7; } }
 #endif
       od *= A.w;
       float beer = exp(-od); float soft = exp(-od * 0.22) * 0.55;
