@@ -16,6 +16,8 @@ What the history of this project teaches, across features. The detail for each f
 - **A shared number changes in every place** (the air model lives in `js/sun.js` and in the shader).
 
 ## Speed
+- **Time the parts before choosing a fix.** Turning each part off in turn showed the sky sum was 9% of a frame and the height-free cover lines 29 to 49%; reading the code had ranked them the other way round. A fix a talk measured as twice as fast (fewer light taps behind thick cloud) gave 8 to 10% here.
+- **Bake what does not change with height.** One map of the cover lines, drawn only when its inputs change, took a quarter off most frames with the same shapes; with the map off the picture is the same to the pixel, which keeps the check honest.
 - **Measure how long the page is held, not only what it ends up showing.** A frozen page passed every check.
 - **Build only what a page needs.** The night page stopped compiling cloud code: 8 s held became under 1 s.
 - **Show something first, fetch later,** and draw the nearest thing the device already has.

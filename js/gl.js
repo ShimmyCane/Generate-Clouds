@@ -19,7 +19,8 @@
   G.Vector2 = V2; G.Vector3 = V3; G.Vector4 = V4;
 
   // ---- textures: a description now, uploaded the first time it is drawn with ----
-  function Tex(o) { this.data = o.data || null; this.image = o.image || null; this.w = o.w || 0; this.h = o.h || 0;
+  var texN = 0;
+  function Tex(o) { this.n = ++texN; this.data = o.data || null; this.image = o.image || null; this.w = o.w || 0; this.h = o.h || 0;
     this.half = !!o.half; this.linear = !!o.linear; this.repeatS = !!o.repeatS; this.repeatT = !!o.repeatT; this.mip = !!o.mip; this.gl = null; this.id = null; }
   Tex.prototype.dispose = function () { if (this.id) this.gl.deleteTexture(this.id); this.id = null; };
   // Numbers: RGBA bytes, or half floats (opt.half). Row 0 is at texture coordinate 0.
@@ -38,6 +39,7 @@
     if (!two) { gl.getExtension('OES_texture_half_float_linear'); }
     var parallel = gl.getExtension('KHR_parallel_shader_compile');
     var aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    var halfTarget = two && !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));     // can draw into half floats (the weather map)
 
     var quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -131,11 +133,15 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fbo : null);
       gl.viewport(0, 0, target ? target.w : gl.drawingBufferWidth, target ? target.h : gl.drawingBufferHeight);
     };
-    api.target = function (w, h) {
-      var t = G.data(null, w, h); gl.activeTexture(gl.TEXTURE0); upload(t);
+    // half: numbers, not colours, read back smoothly (null when the card cannot draw into them).
+    api.target = function (w, h, half) {
+      if (half && !halfTarget) return null;
+      var t = G.data(null, w, h, half ? { half: true, linear: true } : null); gl.activeTexture(gl.TEXTURE0); upload(t);
       var fbo = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.id, 0);
+      var ok = !half || gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!ok) { gl.deleteFramebuffer(fbo); t.dispose(); return null; }
       return { fbo: fbo, w: w, h: h, tex: t, dispose: function () { gl.deleteFramebuffer(fbo); t.dispose(); } };
     };
     api.read = function (w, h, buf) { gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, buf); };

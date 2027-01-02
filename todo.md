@@ -1,5 +1,10 @@
 # Generate Clouds — todo
 
+## Added in 2.3.0: the weather map (speed measured in software rendering only)
+- [ ] Frame time on the iPad and the phone against 2.2.0, still and with the time lapse playing (the map is drawn again each frame then).
+- [ ] The map needs a card that can draw into half floats (WebGL 2 with EXT_color_buffer_float or EXT_color_buffer_half_float). Check `GC.Renderer.wmapBakes` climbs above 0 on the iPad; if it stays 0 the page draws as before.
+- [ ] Look at a live sky with the cloud grid and the wind over the Earth on: the atlas scenes used for the check have neither.
+
 ## Added in 2.1.0: cloud shapes and the view from above (software rendering only)
 - [ ] Phone and computer: speed of the Earth view and of the view from 5 to 250 km; does the step from volumetric cloud to the globe (500 to 900 km) look smooth while dragging the height slider?
 - [ ] Does the satellite picture load and look right on the globe? (It could not be fetched here.)
