@@ -60,6 +60,8 @@ uniform vec4 uGust;             // wind gustiness (sd / mean), direction swing (
 uniform float uBeta;   // bow vividness; which drop-size row; rain extinction per km; the simulated bow profiles
              // how vivid a bow would be: big drops 1, steady rain 0.7, drizzle 0.3
 uniform vec4 uPrecip;            // 0 none 1 rain 2 snow 3 sleet, strength 0..1, share of sky raining, slant
+uniform sampler2D uWmap; uniform vec4 uWmapR; uniform float uBake;   // the weather map (cloudCols): the map, whether it is there and its sizes, 1 while it is drawn
+const float WMAP_N = 512.0;      // texels across one layer's map (js/renderer.js: WMAP_N)
 uniform vec4 uFeat;              // x, z km from the camera, 0 none 1 funnel 2 microburst, strength
 uniform vec4 uFeatB;             // cloud base km, seed, ground km, over water 0/1
 uniform sampler2D uTerrainF;     // the same kind of map, finer, around the place (about 11 km across)
@@ -178,45 +180,40 @@ vec2 windAt(vec2 xz, sampler2D tex);           // defined with the world lookups
 
 //@PH_FORMS
 
-// ---------- cloud volumes ----------
-// A = base km, top km, cover 0..1, density per km
-// B = cell size km, soft bottom, top taper, anvil
-// W = wind offset x, wind offset z, (unused), detail erosion
-float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
-  float h = length(p) - RE;
-  float hn = (h - A.x) / (A.y - A.x); gHn = hn;
-  if (cheap == 0) gShade = 1.0;
-  if (hn < 0.0 || hn > 1.0) return 0.0;
-  float in0 = 1.0;                              // 1 behind the arriving edge, 0 ahead of it (the whole sky once it has arrived)
-  if (uFront.w > 0.0) { in0 = 1.0 - smoothstep(-5.0, 5.0, dot(p.xz, uFront.xy) + (noise(vec3(p.xz * 0.07, 2.0)) - 0.5) * 16.0 - uFront.z); if (in0 <= 0.0) return 0.0; }
-#ifdef HAS_FORMS
-  if (uForm.x > 0.5 && (abs(uForm.x - 6.0) < 0.5) == (gLay > 0.5)) return formD(p, h, A.y, cheap) * in0;   // a cloud of one particular shape (js/phenomena/forms.js)
-#endif
-  vec2 Wv = W.xy;                               // the drift of this layer, with the wind grid's own drift added where the grid is used
+// ---------- the weather map: the part of the cloud that depends only on where a point is across the ground ----------
+// cloudCols runs the lines that do not depend on height: the push of the shapes, the tall or short cells, the cover from the data and the
+// patterns, the kind of cloud and the arriving edge. Near the camera they are drawn once a frame into a map (uWmap, js/renderer.js) and read
+// back with one or two lookups; further off, and when the map is not there, they are worked out here, as before.
+// a: the shape position across the ground (cells), the cover before height is counted, the kind of cloud (0 heaped, 1 layered);
+// b: the tall or short cell factor, and what the arriving edge and a zero cover leave of the cloud (0..1).
+vec2 layerDrift(vec2 pxz, vec4 W) {             // the drift of this layer: the place's wind, plus the wind grid's own drift where it is used (measured from the place)
+  vec2 Wv = W.xy;
   if (uWindOn > 0.0) {
     vec2 wd;
-    if (gLay < 0.5) wd = windAt(p.xz, uWindL) - uWindRefL; else wd = windAt(p.xz, uWindM) - uWindRefM;
+    if (gLay < 0.5) wd = windAt(pxz, uWindL) - uWindRefL; else wd = windAt(pxz, uWindM) - uWindRefM;
     Wv += wd * (uWindOn * uWindT);
   }
-  // the drift of this layer: the place's wind, plus the wind grid's own drift where it is used (measured from the place)
+  return Wv;
+}
+void cloudCols(vec2 pxz, vec2 q0, vec4 A, vec4 B, vec4 W, out vec4 ca, out vec4 cb) {
+  float in0 = 1.0;                              // 1 behind the arriving edge, 0 ahead of it (the whole sky once it has arrived)
+  if (uFront.w > 0.0) in0 = 1.0 - smoothstep(-5.0, 5.0, dot(pxz, uFront.xy) + (noise(vec3(pxz * 0.07, 2.0)) - 0.5) * 16.0 - uFront.z);
   // The shape clock of this layer, and how far its lumps are pushed sideways. The clock moves the lumps up through the layer,
   // and slow eddies push them sideways, so the shape turns over as it drifts (a domain warp; research/clouds/02).
   float ev = gLay < 0.5 ? uEvol.x : uEvol.y, dv = gLay < 0.5 ? uDev.x : uDev.y;
-  vec3 q = vec3(p.x - Wv.x, h + ev * B.x, p.z - Wv.y) / B.x + uSeed;
-  q.xz += (vec2(noise(vec3(q.x * 0.6 + 3.1, ev * 0.7, q.z * 0.6)), noise(vec3(q.x * 0.6 + 9.7, ev * 0.7, q.z * 0.6 + 4.3))) - 0.5) * 2.0 * dv;
-  vec2 w = p.xz + uCamXZ;                       // km from the chosen place
+  vec2 qxz = q0;
+  qxz += (vec2(noise(vec3(qxz.x * 0.6 + 3.1, ev * 0.7, qxz.y * 0.6)), noise(vec3(qxz.x * 0.6 + 9.7, ev * 0.7, qxz.y * 0.6 + 4.3))) - 0.5) * 2.0 * dv;
+  vec2 w = pxz + uCamXZ;                        // km from the chosen place
   // A mixed sky: some cells of the low layer are tall, the rest stop lower.
   float lt = 1.0;
   if (gLay < 0.5 && uVar.x > 0.0) {
-    float tw = noise(vec3(q.x * 0.19 + 5.0, uSeed.z, q.z * 0.19));
+    float tw = noise(vec3(qxz.x * 0.19 + 5.0, uSeed.z, qxz.y * 0.19));
     lt = mix(uVar.y, 1.0, smoothstep(1.0 - uVar.x - 0.07, 1.0 - uVar.x + 0.07, tw));
-    hn /= lt; gHn = hn;
-    if (hn > 1.0) return 0.0;
   }
   // Cover changes across the region (weather data around the place), and with distance beyond it.
   // Far off, the shapes are pushed about over hundreds of km, so the same clouds do not come round again.
   float farW = smoothstep(60.0, 200.0, length(w));
-  if (farW > 0.0) q.xz += (vec2(noise(vec3(w * 0.004, 2.0)), noise(vec3(w * 0.004, 6.0))) - 0.5) * 9.0 * farW;
+  if (farW > 0.0) qxz += (vec2(noise(vec3(w * 0.004, 2.0)), noise(vec3(w * 0.004, 6.0))) - 0.5) * 9.0 * farW;
   float az = A.z;
   if (uReg2.x > 0.0) {                         // the wide data (2000 km, 250 km apart); beyond it, back to the place's own cover
     vec4 rg2 = regTex(uRegion2, w / (2.0 * uReg2.y) + 0.5, 9.0);
@@ -226,8 +223,8 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     vec4 rg = regTex(uRegion, w / (2.0 * uReg.y) + 0.5, 5.0);
     az = mix(az, pow(gLay < 0.5 ? rg.r : rg.g, 0.85), uReg.x * (1.0 - smoothstep(uReg.y * 0.8, uReg.y * 1.7, length(w))));
   }
-  if (uWx.x > 0.0) az = wxMix(az, p.xz, w, gLay);                       // from high up: storm systems, fronts and clear belts
-  if (uSatW > 0.0) az = mix(az, pow(satCover(p.xz), 0.85), uSatW);      // from space, the satellite picture sets the cover
+  if (uWx.x > 0.0) az = wxMix(az, pxz, w, gLay);                        // from high up: storm systems, fronts and clear belts
+  if (uSatW > 0.0) az = mix(az, pow(satCover(pxz), 0.85), uSatW);       // from space, the satellite picture sets the cover
   // Clusters and clear lanes 10 to 100 km across, drawn out along the wind, so a wide view is not one even speckle.
   // Clear stays clear, overcast stays overcast, the average is kept, and near the place the data's own cover is untouched.
   float clumpW = smoothstep(7.0, 35.0, length(w));
@@ -238,19 +235,72 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
     float cl = smoothstep(0.28, 0.72, 0.7 * noise(vec3(m, 3.0)) + 0.3 * noise(vec3(m * 3.1, 5.0)));
     az += (cl - 0.5) * 2.0 * min(az, 1.0 - az) * clumpW;
   }
-  if (uFeat.z > 0.5 && gLay < 0.5) { vec2 fd = p.xz - uFeat.xy; az = max(az, 0.95 * smoothstep(64.0, 9.0, dot(fd, fd))); }   // a storm stands over a funnel
-  float wxm = noise(vec3(q.x * 0.11, ev * 0.25 + uSeed.z, q.z * 0.11));
-  float cov = mix(az * mix(0.45, 1.55, wxm), 1.0, smoothstep(0.82, 1.0, az));
-  cov = clamp(cov * (1.0 - B.z * hn) + B.w * cov * smoothstep(0.55, 0.9, hn), 0.0, 1.0);
+  if (uFeat.z > 0.5 && gLay < 0.5) { vec2 fd = pxz - uFeat.xy; az = max(az, 0.95 * smoothstep(64.0, 9.0, dot(fd, fd))); }   // a storm stands over a funnel
+  float wxm = noise(vec3(qxz.x * 0.11, ev * 0.25 + uSeed.z, qxz.y * 0.11));
+  float cov0 = mix(az * mix(0.45, 1.55, wxm), 1.0, smoothstep(0.82, 1.0, az));
+  // The kind of cloud changes across the region: where the cover is high (or the imagined pattern says so) the cloud is layered, thin and soft;
+  // where it is broken, it is heaped, with sharper edges. Real cover from the weather data sets it near the place; a slow pattern fills in the rest.
+  float fm = clamp(smoothstep(0.5, 0.95, az) + (noise(vec3(w * 0.011 + uSeed.xy, 5.0)) - 0.5) * 0.9, 0.0, 1.0);
+  bool flat0 = uHeapBase > 0.5 && gLay < 0.5;
+  ca = vec4(qxz, cov0, fm);
+  cb = vec4(lt, in0 * (flat0 ? smoothstep(0.0, 0.15, az) : 1.0), 0.0, 0.0);      // no cover reported, no heaps
+}
+// The map: 2N x 2N texels, half floats. Left half a, right half b; the low layer below, the mid layer above. Each layer's map is a square
+// of side 2 * uWmapR.y (low) or uWmapR.z (mid) km around the camera, a quarter of a cell to a texel. a holds the shape position less q0.
+// uWmapR.x: 1 while the map is there for this frame; uWmapR.w: 1 when b is needed (tall and short cells, an arriving edge, flat bases).
+bool wmapRead(vec2 pxz, vec2 q0, out vec4 ca, out vec4 cb) {
+  ca = vec4(0.0); cb = vec4(1.0, 1.0, 0.0, 0.0);
+  if (uWmapR.x < 0.5) return false;
+  vec2 uv = pxz / (2.0 * (gLay < 0.5 ? uWmapR.y : uWmapR.z)) + 0.5;
+  if (uv.x < 0.002 || uv.y < 0.002 || uv.x > 0.998 || uv.y > 0.998) return false;
+  vec2 at = vec2(0.0, gLay < 0.5 ? 0.0 : 0.5) + uv * 0.5;
+  ca = texture2D(uWmap, at); ca.xy += q0;
+  if (uWmapR.w > 0.5) cb = texture2D(uWmap, at + vec2(0.5, 0.0));
+  return true;
+}
+vec4 wmapBake(vec2 fc) {                         // one texel of the map, fc in texels of the whole map
+  vec2 tl = floor(fc / WMAP_N); vec2 uv = (fc - tl * WMAP_N) / WMAP_N;
+  gLay = tl.y;
+  vec4 A = tl.y < 0.5 ? uL0a : uL1a; vec4 B = tl.y < 0.5 ? uL0b : uL1b; vec4 W = tl.y < 0.5 ? uL0w : uL1w;
+  vec2 pxz = (uv * 2.0 - 1.0) * (tl.y < 0.5 ? uWmapR.y : uWmapR.z);
+  vec2 q0 = (pxz - layerDrift(pxz, W)) / B.x + uSeed.xz;
+  vec4 ca; vec4 cb; cloudCols(pxz, q0, A, B, W, ca, cb);
+  ca.xy -= q0;
+  return tl.x < 0.5 ? ca : cb;
+}
+
+// ---------- cloud volumes ----------
+// A = base km, top km, cover 0..1, density per km
+// B = cell size km, soft bottom, top taper, anvil
+// W = wind offset x, wind offset z, (unused), detail erosion
+float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
+  float h = length(p) - RE;
+  float hn = (h - A.x) / (A.y - A.x); gHn = hn;
+  if (cheap == 0) gShade = 1.0;
+  if (hn < 0.0 || hn > 1.0) return 0.0;
+#ifdef HAS_FORMS
+  if (uForm.x > 0.5 && (abs(uForm.x - 6.0) < 0.5) == (gLay > 0.5)) {              // a cloud of one particular shape (js/phenomena/forms.js)
+    float in0 = 1.0;
+    if (uFront.w > 0.0) { in0 = 1.0 - smoothstep(-5.0, 5.0, dot(p.xz, uFront.xy) + (noise(vec3(p.xz * 0.07, 2.0)) - 0.5) * 16.0 - uFront.z); if (in0 <= 0.0) return 0.0; }
+    return formD(p, h, A.y, cheap) * in0;
+  }
+#endif
+  vec2 q0 = (p.xz - layerDrift(p.xz, W)) / B.x + uSeed.xz;
+  vec4 ca; vec4 cb;
+  if (!wmapRead(p.xz, q0, ca, cb)) cloudCols(p.xz, q0, A, B, W, ca, cb);
+  if (cb.y <= 0.0) return 0.0;
+  float ev = gLay < 0.5 ? uEvol.x : uEvol.y;
+  vec3 q = vec3(ca.x, (h + ev * B.x) / B.x + uSeed.y, ca.y);
+  float lt = cb.x;
+  if (gLay < 0.5 && uVar.x > 0.0) { hn /= lt; gHn = hn; if (hn > 1.0) return 0.0; }
+  float cov = clamp(ca.z * (1.0 - B.z * hn) + B.w * ca.z * smoothstep(0.55, 0.9, hn), 0.0, 1.0);
   if (abs(W.z) > 1.0) {                              // undulatus (after the cover patches are set): stretch the pattern across the wind, so the clumps line up in rows
     vec2 wdir = gLay < 0.5 ? uRow.xy : uRow.zw; vec2 qx = q.xz - uSeed.xz;
     float al = dot(qx, wdir); float cr = dot(qx, vec2(-wdir.y, wdir.x));
     qx = W.z > 0.0 ? wdir * al + vec2(-wdir.y, wdir.x) * (cr / W.z) : wdir * (al / -W.z) + vec2(-wdir.y, wdir.x) * cr;   // negative: stretched along the wind (streets)
     q.xz = qx + uSeed.xz;
   }
-  // The kind of cloud changes across the region: where the cover is high (or the imagined pattern says so) the cloud is layered, thin and soft;
-  // where it is broken, it is heaped, with sharper edges. Real cover from the weather data sets it near the place; a slow pattern fills in the rest.
-  float fm = clamp(smoothstep(0.5, 0.95, az) + (noise(vec3(w * 0.011 + uSeed.xy, 5.0)) - 0.5) * 0.9, 0.0, 1.0);
+  float fm = ca.w;
   float strat = clamp((fm - 0.5) * 2.0, 0.0, 1.0), heap = clamp((0.5 - fm) * 2.0, 0.0, 1.0);
   float topEnd = 1.0 - 0.35 * strat;
   float prof = smoothstep(0.0, B.y, hn) * smoothstep(topEnd, topEnd - 0.18, hn);
@@ -309,8 +359,7 @@ float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap) {
       d = mix(d, dA, l1); d = mix(d, dB, l2); d = mix(d, dC, l3);
     }
   }
-  if (flat0) d *= smoothstep(0.0, 0.15, az);      // no cover reported, no heaps
-  return d * mix(1.0, 1.0 / lt, 0.6) * in0;      // short cells are denser, so they stay solid
+  return d * mix(1.0, 1.0 / lt, 0.6) * cb.y;     // short cells are denser, so they stay solid; the arriving edge and a zero cover (cloudCols)
 }
 float hg(float mu, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * mu, 1.5)); }
 
@@ -877,6 +926,11 @@ vec3 globeView(vec3 rd, float jit) {
 #endif
 
 void main() {
+#ifndef CLEAR
+#ifndef QUICK
+  if (uBake > 0.5) { gl_FragColor = wmapBake(gl_FragCoord.xy); return; }      // drawing the weather map, not the picture
+#endif
+#endif
   vec2 s = vUv * uTile.zw + uTile.xy;
   vec3 rd;
   if (uProj == 0) {

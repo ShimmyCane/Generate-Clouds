@@ -64,10 +64,11 @@
       uTerrainF: { value: null }, uWorld: { value: null }, uRegion2: { value: null }, uFine: v4(), uReg2: v4(), uSea2: v4(), uWorldP: v3(),
       uStars: { value: null }, uStarsOn: { value: 0 }, uStarEq: { value: 0 }, uStarAx: { value: new Float32Array(9) }, uSat: { value: null }, uSatW: { value: 0 }, uWx: v4(), uGlobe: { value: 0 }, uSunG: v3(), uOsm: { value: null }, uOsmOn: { value: 0 },
       uWindL: { value: null }, uWindM: { value: null }, uWindH: { value: null }, uWindOn: { value: 0 }, uWindT: { value: 0 }, uClock: { value: 0 },
-      uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() }
+      uWindRefL: { value: new G.Vector2() }, uWindRefM: { value: new G.Vector2() }, uWindRefH: { value: new G.Vector2() },
+      uWmap: { value: null }, uWmapR: v4(), uBake: { value: 0 }
     };
     GC.Phenomena.makeUniforms(U, G);           // each phenomenon's own uniforms and textures (js/phenomena/*.js)
-    U.uMapNear.value = blank(); U.uMapFar.value = blank(); U.uStars.value = blank(); U.uSat.value = blank(); U.uOsm.value = blank(); U.uWindL.value = blank(); U.uWindM.value = blank(); U.uWindH.value = blank();
+    U.uMapNear.value = blank(); U.uMapFar.value = blank(); U.uStars.value = blank(); U.uSat.value = blank(); U.uOsm.value = blank(); U.uWindL.value = blank(); U.uWindM.value = blank(); U.uWindH.value = blank(); U.uWmap.value = blank(); U.uWmapR.value.set(0, 0, 0, 0);
     quick = gpu.program(GC.VERT, R.only || GC.FRAG_QUICK);
     canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); lost = true; R.ok = false; GC.logError('The 3-D view was lost (graphics memory). Reload the page.'); if (R.onLost) R.onLost(); });
     R.setTerrain(GC.Terrain); R.setTerrainFine(null); R.setRegion(null); R.setRegion2(null); R.setWorld(null);      // the Earth picture follows (js/app.js)
@@ -336,13 +337,51 @@
     U.uPix.value = 2 * U.uTanFov.value / Math.max(canvas.height, 1); U.uFineK.value = f ? 0.5 : 1;
     U.uTSteps.value = R.q.tsteps; U.uTGrow.value = R.q.tgrow;
   }
+  // ---------- the weather map (js/shader.js, cloudCols) ----------
+  // What the clouds do across the ground (the push of the shapes, the cover from the data and the patterns, the kind of cloud, tall or short
+  // cells, the arriving edge) does not change with height, so it is drawn once into a map around the camera, a quarter of a cell to a texel,
+  // and each step reads it back instead of working it out. It is drawn again only when something it depends on changes (the clocks, the
+  // wind, the data, where the camera stands), so looking around costs nothing. Further off than 64 cells the shader works it out as before.
+  // Left out on a card that cannot draw half floats, by the light shader, on the night sky page and in saved pictures (exact, as before).
+  var WMAP_N = 512, WMAP_CELLS = 64, wmap = null, wmapKey = '';           // WMAP_N: texels across one layer's map (js/shader.js: WMAP_N)
+  var WMAP_DEPS = ['uL0a', 'uL0b', 'uL0w', 'uL1a', 'uL1b', 'uL1w', 'uFront', 'uEvol', 'uDev', 'uSeed', 'uVar', 'uCamXZ', 'uReg', 'uReg2', 'uRegion', 'uRegion2',
+    'uWx', 'uSatW', 'uSat', 'uWorldP', 'uRow', 'uFeat', 'uHeapBase', 'uWindOn', 'uWindT', 'uWindL', 'uWindM', 'uWindH', 'uWindRefL', 'uWindRefM', 'uWmapR'];
+  R.wmapBakes = 0; R.noWmap = false;              // how many times the map was drawn; true: never use it (to compare)
+  function wmapKeyNow() {
+    var k = '';
+    for (var i = 0; i < WMAP_DEPS.length; i++) {
+      var v = U[WMAP_DEPS[i]].value;
+      k += (v == null ? '-' : typeof v === 'number' ? v : v.n != null ? 't' + v.n : v.x + ',' + v.y + ',' + v.z + ',' + v.w) + ';';
+    }
+    return k;
+  }
+  // Before a draw with the full shader, once its settings are made. on: false leaves the map out for this draw.
+  function wmapUse(on) {
+    var M = U.uWmapR.value;
+    if (!on || R.only || R.noWmap || wmap === false || lost) { M.x = 0; return; }
+    if (!wmap) { wmap = gpu.target(2 * WMAP_N, 2 * WMAP_N, true) || false; if (!wmap) { M.x = 0; return; } }
+    M.set(0, Math.max(0.01, Math.min(WMAP_CELLS * U.uL0b.value.x, U.uFar.value)), Math.max(0.01, Math.min(WMAP_CELLS * U.uL1b.value.x, U.uFar.value)),
+      U.uVar.value.x > 0 || U.uFront.value.w > 0 || U.uHeapBase.value > 0.5 ? 1 : 0);
+    var key = wmapKeyNow();
+    if (key !== wmapKey) {
+      U.uWmap.value = blank();                     // the map cannot be read while it is drawn into
+      var gl = gpu.gl, parts = [[0, 0]];            // only the quarters in use: a (left) and b (right), low layer (below) and mid layer (above)
+      if (M.w) parts.push([1, 0]);
+      if (U.uL1a.value.z > 0.003) { parts.push([0, 1]); if (M.w) parts.push([1, 1]); }
+      U.uBake.value = 1; gpu.bind(wmap); gl.enable(gl.SCISSOR_TEST);
+      for (var i = 0; i < parts.length; i++) { gl.scissor(parts[i][0] * WMAP_N, parts[i][1] * WMAP_N, WMAP_N, WMAP_N); gpu.draw(full, U); }
+      gl.disable(gl.SCISSOR_TEST); U.uBake.value = 0;
+      wmapKey = key; R.wmapBakes++;
+    }
+    U.uWmap.value = wmap.tex; M.x = 1;
+  }
   // Returns false when the shader is still being built, so that the caller asks again.
   R.render = function () {
     if (!R.ok || R.busy) return true;
     var prog = R.full && !R.holdQuick ? full : quick;
     if (!prog.ready()) return false;
     if (!prog.finish()) { if (!prog.told) { prog.told = true; GC.logError('The sky could not be drawn: ' + prog.failed); } return true; }
-    frameUniforms();
+    frameUniforms(); wmapUse(prog === full);
     gpu.bind(null); gpu.draw(prog, U);
     mark(); R.frames++;
     return true;
@@ -385,6 +424,7 @@
     var q = fineQ();
     U.uSteps.value = q.steps; U.uLSteps.value = q.lsteps; U.uFineK.value = 0.2;
     U.uTSteps.value = q.tsteps; U.uTGrow.value = q.tgrow;
+    wmapUse(true);
     gpu.bind(sharp);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(0, H - row - n, canvas.width, n);
     gpu.draw(full, U);
@@ -421,6 +461,7 @@
     U.uProj.value = proj; U.uAspect.value = W / H; U.uSteps.value = EXPORT_Q.steps; U.uLSteps.value = EXPORT_Q.lsteps;
     U.uPix.value = proj ? Math.PI / H : 2 * U.uTanFov.value / H; U.uFineK.value = 0.3;
     U.uTSteps.value = EXPORT_Q.tsteps; U.uTGrow.value = EXPORT_Q.tgrow;
+    wmapUse(false);                                // a saved picture is worked out in full, as before
     R.busy = true;
     GC.guard.stage('saving a picture');
     var i = 0;
