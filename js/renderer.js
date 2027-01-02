@@ -345,7 +345,7 @@
   // Left out on a card that cannot draw half floats, by the light shader, on the night sky page and in saved pictures (exact, as before).
   var WMAP_N = 512, WMAP_CELLS = 64, wmap = null, wmapKey = '';           // WMAP_N: texels across one layer's map (js/shader.js: WMAP_N)
   var WMAP_DEPS = ['uL0a', 'uL0b', 'uL0w', 'uL1a', 'uL1b', 'uL1w', 'uFront', 'uEvol', 'uDev', 'uSeed', 'uVar', 'uCamXZ', 'uReg', 'uReg2', 'uRegion', 'uRegion2',
-    'uWx', 'uSatW', 'uSat', 'uWorldP', 'uRow', 'uFeat', 'uHeapBase', 'uWindOn', 'uWindT', 'uWindL', 'uWindM', 'uWindH', 'uWindRefL', 'uWindRefM', 'uWmapR'];
+    'uWx', 'uSatW', 'uSat', 'uWorldP', 'uRow', 'uFeat', 'uHeapBase', 'uWindOn', 'uWindT', 'uWindL', 'uWindM', 'uWindH', 'uWindRefL', 'uWindRefM', 'uWmapR', 'uPrecip'];
   R.wmapBakes = 0; R.noWmap = false;              // how many times the map was drawn; true: never use it (to compare)
   function wmapKeyNow() {
     var k = '';
@@ -361,7 +361,7 @@
     if (!on || R.only || R.noWmap || wmap === false || lost) { M.x = 0; return; }
     if (!wmap) { wmap = gpu.target(2 * WMAP_N, 2 * WMAP_N, true) || false; if (!wmap) { M.x = 0; return; } }
     M.set(0, Math.max(0.01, Math.min(WMAP_CELLS * U.uL0b.value.x, U.uFar.value)), Math.max(0.01, Math.min(WMAP_CELLS * U.uL1b.value.x, U.uFar.value)),
-      U.uVar.value.x > 0 || U.uFront.value.w > 0 || U.uHeapBase.value > 0.5 ? 1 : 0);
+      U.uVar.value.x > 0 || U.uFront.value.w > 0 || U.uHeapBase.value > 0.5 || (U.uPrecip.value.x > 0.5 && U.uPrecip.value.z < 0.99) ? 1 : 0);     // b also holds where it rains
     var key = wmapKeyNow();
     if (key !== wmapKey) {
       U.uWmap.value = blank();                     // the map cannot be read while it is drawn into

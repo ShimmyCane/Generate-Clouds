@@ -258,6 +258,9 @@ bool wmapRead(vec2 pxz, vec2 q0, out vec4 ca, out vec4 cb) {
   if (uWmapR.w > 0.5) cb = texture2D(uWmap, at + vec2(0.5, 0.0));
   return true;
 }
+float cloudD(vec3 p, vec4 A, vec4 B, vec4 W, int cheap);
+vec3 toPlanet(vec2 xz, float hs);
+float rainBody(vec2 xz, vec4 ca, vec4 cb);
 vec4 wmapBake(vec2 fc) {                         // one texel of the map, fc in texels of the whole map
   vec2 tl = floor(fc / WMAP_N); vec2 uv = (fc - tl * WMAP_N) / WMAP_N;
   gLay = tl.y;
@@ -265,6 +268,7 @@ vec4 wmapBake(vec2 fc) {                         // one texel of the map, fc in 
   vec2 pxz = (uv * 2.0 - 1.0) * (tl.y < 0.5 ? uWmapR.y : uWmapR.z);
   vec2 q0 = (pxz - layerDrift(pxz, W)) / B.x + uSeed.xz;
   vec4 ca; vec4 cb; cloudCols(pxz, q0, A, B, W, ca, cb);
+  if (tl.x > 0.5 && tl.y < 0.5 && uPrecip.x > 0.5 && uPrecip.z < 0.99) cb.z = rainBody(pxz, ca, cb);     // where it rains (rainCell)
   ca.xy -= q0;
   return tl.x < 0.5 ? ca : cb;
 }
@@ -625,6 +629,7 @@ vec3 seaColor(vec3 pl, vec3 rd, float t) {
   return mix(vec3(0.004, 0.016, 0.028) * (uAmbTop + uSun0 * max(uKeyDir.y, 0.0)) * 4.0, mix(uSkyHor, uSkyZen, clamp(-rd.y * 3.0, 0.0, 1.0)), min(fr, 0.6));
 }
 #else
+float rainCell(vec2 xz);
 float cloudShadow(vec3 pl) {
   if (uL0a.z < 0.003 || uKeyDir.y < 0.03) return 1.0;
   float hm = mix(uL0a.x, uL0a.y, 0.3); float k = (hm - pl.y) / uKeyDir.y;
@@ -654,17 +659,43 @@ vec3 landColor(vec3 pl, float t) {
   float lace = smoothstep(0.55, 0.85, noise(vec3(w * 28.0, uSea.y * 0.2)));
   float swFoam = smoothstep(swEdge - 0.02, swEdge, mask) * smoothstep(swEdge + 0.006, swEdge, mask) * lace * sandy;
   c = mix(c, vec3(0.8, 0.82, 0.84), clamp(swFoam * 0.9, 0.0, 0.7));
-  if (uOsmOn > 0.5 && uFine.x > 0.0) {                              // the map's own colours near the place (woods, grass, water, streets)
+  float mapped = 0.0;
+  if (uOsmOn > 0.5 && uFine.x > 0.0) {                              // the land cover read from the map near the place (js/osm.js): woods, grass, fields, built-up, water
     float wf = 1.0 - smoothstep(0.7 * uFine.x, uFine.x, length(w));
-    if (wf > 0.0) c = mix(c, pow(texture2D(uOsm, w / (2.0 * uFine.x) + 0.5).rgb, vec3(2.2)) * 0.5, wf);
+    if (wf > 0.0) { vec4 om = texture2D(uOsm, w / (2.0 * uFine.x) + 0.5); mapped = wf * om.a; c = mix(c, pow(om.rgb, vec3(2.2)), mapped); }    // an albedo; alpha: how much of the cell the map sorted
   }
-  // a built-up patch around a city, with lights at night
+  // a built-up patch around a city, with lights at night. Soft patches of roofs, streets and trees, not square tiles: from the ground a tile 110 m across
+  // filled half the view with one flat grey (2.3.0). Where the map has sorted the cover, it shows the town itself.
   float urban = uCity.x * smoothstep(8.0, 2.5, length(w)) * smoothstep(0.6, 0.8, mask) * (1.0 - smoothstep(0.1, 0.3, slope));
-  vec2 blk = floor(w * 9.0);
-  c = mix(c, vec3(0.20, 0.20, 0.21) * (0.7 + 0.6 * hash12(blk)), urban * (0.55 + 0.35 * step(0.35, hash12(blk + 7.0))));
+  float bv = noise(vec3(w * 9.0, 11.0)); float bv2 = noise(vec3(w * 26.0, 5.0));
+  vec3 town = mix(vec3(0.11, 0.105, 0.10), vec3(0.17, 0.16, 0.15), bv) * (0.8 + 0.4 * bv2);
+  town = mix(town, vec3(0.05, 0.085, 0.035), smoothstep(0.55, 0.8, noise(vec3(w * 4.0, 3.0))) * 0.7);      // street trees and gardens
+  c = mix(c, town, urban * 0.75 * (1.0 - mapped));
   c *= (0.72 + 0.56 * noise(vec3(w * 2.6, 2.0))) * (0.86 + 0.28 * noise(vec3(w * 31.0, 8.0)));      // fields and scrub, so the land is not one flat colour
   float sh = cloudShadow(pl);
+  // Wet ground where it rains (research/rain/06): wet soil, grass and pavement reflect less light of their own (a film of water fills the pores), so
+  // they darken to about 0.6, and the film is a rough mirror that catches the grey sky toward the horizon. Flat low spots hold puddles, smoother mirrors.
+  float rainWet = 0.0;
+  if ((uPrecip.x > 0.5 && uPrecip.x < 1.5) || uPrecip.x > 2.5) rainWet = clamp(uPrecip.y * 1.6, 0.0, 1.0) * mix(0.2, 1.0, smoothstep(0.0, 0.6, rainCell(pl.xz)));     // damp between showers, wet under one
+  rainWet *= 1.0 - smoothstep(0.7 * uTerr.x, uTerr.x, length(w));
+  c *= 1.0 - 0.3 * rainWet;
   vec3 col = c * 1.2 * (uSun0 * max(dot(n, uKeyDir), 0.0) * sh * 0.32 + uAmbTop * (0.55 + 0.45 * n.y));
+  if (rainWet > 0.0) {
+    vec3 rd = (pl - vec3(0.0, uAlt, 0.0)) / max(t, 1.0e-4);
+    // puddles a few metres across on flat ground; where one is smaller than a pixel, their average share (about a tenth of the ground) instead
+    float fp = t * uPix * 160.0;
+    float pudN = smoothstep(0.66, 0.84, noise(vec3(w * 160.0, 6.0)) * 0.65 + noise(vec3(w * 21.0, 2.0)) * 0.35);
+    float pud = mix(pudN, 0.06, smoothstep(0.3, 1.0, fp)) * smoothstep(0.985, 0.998, n.y) * smoothstep(0.6, 0.95, rainWet) * (1.0 - smoothstep(0.25, 1.2, t)) * 0.8;
+    vec3 nf = normalize(mix(n, vec3(0.0, 1.0, 0.0), pud));
+    float cosv = max(dot(nf, -rd), 0.0);
+    float fr = 0.02 + 0.98 * pow(1.0 - cosv, 5.0);
+    fr *= mix(0.25, 1.0, pud) * mix(1.0, 0.6, smoothstep(0.2, 2.0, t) * (1.0 - pud));     // a rough film loses the grazing mirror; far off it averages out
+    vec3 r = reflect(rd, nf); r.y = abs(r.y);
+    float over = clamp(max(uL0a.z, uL1a.z * 0.7), 0.0, 1.0);
+    vec3 skyR = mix(mix(uSkyHor, uSkyZen, pow(r.y, 0.45)), (uAmbTop + uAmbBot) * 0.7, over * 0.75);
+    col = mix(col, skyR, fr * rainWet);
+    col += uSun0 * pow(max(dot(r, uKeyDir), 0.0), 900.0) * 3.0 * pud * sh * step(0.0, uKeyDir.y);                  // the sun in a puddle
+  }
   if (urban * uNight > 0.0) {                      // lights: small soft dots; where one is under a pixel across, their average (no tiles, no sparkle)
     vec2 lc = floor(w * 46.0); vec2 at = fract(w * 46.0) - 0.5 - (vec2(hash12(lc + 3.0), hash12(lc + 9.0)) - 0.5) * 0.5;
     float lamp = step(0.82, hash12(lc)) * (1.0 - smoothstep(0.08, 0.2, length(at)));
@@ -723,12 +754,30 @@ float gustF(vec2 xz, float t, float k) {
   float f = 0.7 * noise(vec3(p / 0.15 + k * 17.0, t * 0.005 + 3.0 * k)) + 0.3 * noise(vec3(p / 0.6 + 5.0 + k * 3.0, t * 0.0025 + 9.0));
   return (f - 0.5) * 7.6;
 }
+// Rain falls out of the low cloud drawn above the spot, so this reads the same fields the clouds are drawn from (2.3.0 used a pattern of its own, on
+// the old clock and without the clouds' drift and push, so showers fell from clear sky and the heaviest clouds often had none): the cluster pattern
+// that thickens the cover (where it is high enough for this share of the sky), the cover there, and the cloud body itself, a quarter of the way up
+// the cell (short cells stop low), with the cheap shape. ca and cb: the low layer's columns here (cloudCols). Drawn into the weather map once a frame.
+float rainBody(vec2 xz, vec4 ca, vec4 cb) {
+  float g0 = gLay; float t0 = gT; gLay = 0.0; gT = length(xz);
+  float wxm = noise(vec3(ca.x * 0.11, uEvol.x * 0.25 + uSeed.z, ca.y * 0.11));
+  // the level the pattern passes over that share of the ground (fitted to this noise: it spreads less than evenly), aiming wide because only about
+  // two thirds of that area has a cloud body over it
+  float ps = min(0.95, 1.5 * uPrecip.z); float thr = ((-1.278 * ps + 2.177) * ps - 1.39) * ps + 0.7625;
+  float c = smoothstep(thr - 0.03, thr + 0.05, wxm) * cb.y * smoothstep(0.04, 0.25, ca.z);
+  if (c > 0.0) c *= smoothstep(0.003, 0.08, cloudD(toPlanet(xz, uL0a.x + min((uL0a.y - uL0a.x) * cb.x * 0.25, 1.5)), uL0a, uL0b, uL0w, 1));
+  gLay = g0; gT = t0;
+  return c;
+}
 float rainCell(vec2 xz) {                                         // 0..1: is precipitation falling on this spot?
   if (uPrecip.z >= 0.99) return 1.0;
-  vec2 q = (xz - uL0w.xy) / uL0b.x + uSeed.xz;
-  float wxm = noise(vec3(q.x * 0.11, uEvolve * 0.25 + uSeed.z, q.y * 0.11));
-  float thr = mix(0.78, 0.22, uPrecip.z);
-  float c = smoothstep(thr - 0.02, thr + 0.1, wxm);
+  float g0 = gLay; gLay = 0.0;
+  vec2 q0 = (xz - layerDrift(xz, uL0w)) / uL0b.x + uSeed.xz;
+  vec4 ca; vec4 cb; float c;
+  bool got = wmapRead(xz, q0, ca, cb);
+  if (got && uWmapR.w > 0.5) c = cb.z;                             // from the weather map
+  else { if (!got) cloudCols(xz, q0, uL0a, uL0b, uL0w, ca, cb); c = rainBody(xz, ca, cb); }
+  gLay = g0;
   if (uFeat.z > 1.5) { vec2 fd = xz - uFeat.xy; c = max(c, smoothstep(9.0, 2.0, dot(fd, fd))); }
   return c;
 }
@@ -750,11 +799,11 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float base = uL0a.x + 0.12; float t0 = 0.0; float t1 = tMax;
   if (uAlt < base) { if (rd.y > 0.0) t1 = min(t1, (base - uAlt) / rd.y); }
   else { if (rd.y >= -0.001) return vec4(0.0, 0.0, 0.0, 1.0); t0 = (uAlt - base) / (-rd.y); }
-  t1 = min(t1, t0 + 70.0);
+  t1 = min(t1, t0 + 50.0);                                           // past 50 km a shower is a sliver on the horizon
   if (t1 <= t0) return vec4(0.0, 0.0, 0.0, 1.0);
-  float dt = (t1 - t0) / 12.0; float od = 0.0; float tw = 0.0;
+  float dt = (t1 - t0) / 14.0; float od = 0.0; float tw = 0.0;      // steps of 3.6 km at most: a shower a few km across is not stepped over
   vec2 wdir = vec2(cos(uSea.z), sin(uSea.z));
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 14; i++) {
     float t = t0 + (float(i) + jit) * dt;
     vec3 pl = vec3(rd.x * t, uAlt + rd.y * t, rd.z * t);
     float h = hsOf(pl);
@@ -783,7 +832,9 @@ vec4 precipVeil(vec3 rd, float tMax, vec3 bg, float jit) {
   float lobeRain = 0.04 + 20.0 * exp(-pow(thd / 22.0, 1.4));
   float lobe = mix(lobeRain, 1.0 + 3.0 * exp(-thd / 40.0), snowy);
   float tc = tw / od; float reach = uKeyDir.y > 0.0 ? sunReach(vec3(rd.x * tc, uAlt + rd.y * tc, rd.z * tc)) : 0.0;    // does sunlight reach the middle of the rain along this ray?
-  vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy) + uSun0 * 0.04 * lobe * reach;
+  vec3 S = (uAmbBot * 0.9 + uAmbTop * 0.55) * mix(1.0, 1.3, snowy);
+  S = mix(vec3(dot(S, vec3(0.2126, 0.7152, 0.0722))), S, 0.45);        // drops scatter every colour alike: a curtain is grey, not the sky's blue
+  S += uSun0 * 0.04 * lobe * reach;
   vec3 fog = exp(-(tw / od) * uFogK);
   S = S * fog + bg * (1.0 - fog);
   vec3 extra = vec3(0.0);
@@ -849,25 +900,29 @@ float nearDrops(vec2 sp) {
   float gw = min(uPrecip.w * clamp(1.0 + uGust.x * gustF(uCamXZ, uSea.y, 0.0), 0.05, 3.0), 1.5) * uLean;       // slant at the lens follows each gust
   float a = 0.0; float snowy = uPrecip.x > 1.5 ? 1.0 : 0.0;
   if (snowy < 0.5) {
-    // Rain: four depth layers, so near streaks are long, bright and quick and far ones short, faint and slow. Every streak has its own place in its cell,
-    // width and length, and every column its own phase, so no grid shows (0.9.8: the old two layers drew a regular lattice of identical lines).
-    for (int L = 0; L < 4; L++) {
-      float fl = float(L);
-      float sc = 20.0 + 30.0 * fl + 8.0 * fl * fl;                       // 20, 58, 108, 170 cells across: near = wide cells
-      float ky = 0.035 + 0.03 * fl;                                      // cells are tall: the streak is the motion blur of a fall (near ones the longest)
-      vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y * sc * ky);
+    // Rain: five depth layers, 1.5 to 24 m from the lens. A streak is the path of one drop while the shutter is open (about 1/30 s), so its length on the
+    // screen is the fall speed over the distance: about a tenth of the view's height close by, a pixel or two far off (2.3.0 drew every streak a third of
+    // the screen long, which read as scratches). Far layers are many fine dashes, near ones few long soft lines. Cells never get under about three pixels
+    // across; a layer that would is dropped (it is part of the veil by then). Every streak has its own place, length and phase, so no grid shows.
+    float v = max(uGust.z, 2.0); float pxs = uPix / uTanFov;           // fall speed m/s; one pixel in screen units
+    for (int L = 0; L < 5; L++) {
+      float fl = float(L); float dist = 1.5 * pow(2.0, fl);
+      float len = max(v / 30.0 / (dist * uTanFov), 2.5 * pxs);          // streak length, screen units
+      float sc = 9.0 * dist;                                             // cells across one screen unit
+      if (1.0 / sc < 3.0 * pxs) break;
+      float hc = len / 0.45;                                             // cell height
+      vec2 g = vec2(sp.x * sc + sp.y * sc * gw * 0.5, sp.y / hc);
       float colId = floor(g.x);
-      g.y += uSea.y * (8.0 - 1.6 * fl) * ky * 4.0 * (0.7 + 0.6 * fract(sin(colId * 12.9 + fl * 4.1) * 437.5)) + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;      // own phase per column, fall speed by depth
+      g.y += uSea.y * 0.6 * v / (dist * uTanFov) / hc * (0.85 + 0.3 * fract(sin(colId * 12.9 + fl * 4.1) * 437.5)) + fract(sin(colId * 127.1 + fl * 31.7) * 43758.5453) * 9.0;
       vec2 id = floor(g); vec2 f = fract(g);
       float h1 = hash12(id + fl * 17.0); float h2 = hash12(id + fl * 31.0 + 7.1); float h3 = hash12(id + fl * 5.0 + 3.3);
-      float present = step(0.82 - 0.46 * uPrecip.y, h1);
-      float cx = 0.2 + 0.6 * h2;                                         // jittered across the cell
-      float w = mix(0.035, 0.09, h3) * (1.0 + 0.4 * (1.0 - fl / 3.0));  // thinner with distance
-      float wMin = 1.25 * sc * uPix / (2.0 * uTanFov);                   // never under about a pixel wide, or the line breaks into dots; the light is scaled to match
-      float thin = min(1.0, w / wMin); w = max(w, wMin);
-      float y0 = 0.15 + 0.5 * h3, len = 0.25 + 0.45 * h2;                // where in the cell it starts and how long it is
-      float prof = smoothstep(y0, y0 + 0.12, f.y) * smoothstep(y0 + len, y0 + len * 0.4, f.y);       // soft head, fading tail
-      a += present * smoothstep(w, 0.0, abs(f.x - cx)) * prof * thin * (0.62 - 0.12 * fl) * (0.6 + 0.8 * h1);
+      float present = step(1.0 - (0.25 + 0.55 * uPrecip.y) * (1.0 - 0.1 * fl), h1);
+      float cx = 0.15 + 0.7 * h2;
+      float w = max(0.004 / (dist * uTanFov) * sc, 1.1 * pxs * sc);    // a drop's blur across, at least about a pixel (cell units)
+      float thin = min(1.0, 0.004 / (dist * uTanFov) / (1.1 * pxs));    // a line thinner than a pixel is dimmer in proportion
+      float y0 = 0.05 + 0.35 * h3; float ln = 0.3 + 0.3 * h2;           // where in the cell it starts and how much of the cell it fills
+      float prof = smoothstep(y0, y0 + 0.08, f.y) * smoothstep(y0 + ln, y0 + ln * 0.5, f.y);
+      a += present * smoothstep(w, 0.0, abs(f.x - cx)) * prof * mix(0.35, 1.0, thin) * (0.42 - 0.06 * fl) * (0.6 + 0.8 * h1);
     }
     return a;
   }
@@ -1034,7 +1089,7 @@ void main() {
   // drops and flakes on the way past the lens, when the camera stands in the rain or snow
   if (uProj == 0 && uPrecip.x > 0.5 && under && uPrecip.y > 0.0) {
     float here = rainCell(vec2(0.0));
-    if (here > 0.05) col += (uAmbTop + uAmbBot) * 0.55 * nearDrops(vec2(s.x * uAspect, s.y)) * here * uPrecip.y;
+    if (here > 0.05) { vec3 dl = (uAmbTop + uAmbBot) * 0.55; dl = mix(vec3(dot(dl, vec3(0.2126, 0.7152, 0.0722))), dl, 0.5); col += dl * nearDrops(vec2(s.x * uAspect, s.y)) * here * uPrecip.y; }
   }
 
   //@PH_POST

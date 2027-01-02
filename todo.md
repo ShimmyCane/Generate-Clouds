@@ -1,5 +1,11 @@
 # Generate Clouds — todo
 
+## Added in 2.5.0: ground colours, town patch, rain from the clouds, wet ground, streaks (checked in software rendering, made-up coast and map)
+- [ ] Look at the ground near a real city with map colours on: woods, parks and fields where the map has them, no road lines or lettering. The check used a made-up map in the OpenStreetMap style, not real tiles.
+- [ ] A rainstorm at ground level on the phone: do the streaks, the grey curtain and the wet ground read as rain? Watch them move, not only a still.
+- [ ] Frame time in rain on the iPad (measured 11% slower with the weather map in a storm's rain, 23% without).
+- [ ] Showers seen from a distance: under which clouds do they fall, and is the share right?
+
 ## Added in 2.4.0: a surprise on opening (checked in software rendering, offline ground)
 - [ ] Open the page ten times on your phone: enough sunrises, sunsets and rainstorms? Any scene that looks wrong at its city?
 - [ ] Is night (10%) or fog (8%) too often, or the live-weather share (one in four) too high or low?

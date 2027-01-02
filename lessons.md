@@ -30,6 +30,9 @@ What the history of this project teaches, across features. The detail for each f
 
 ## Testing
 - **No browser can be fetched here? Run the page in node.** A made-up DOM and a `GC.GL.create` that records each draw, then the last full frame redrawn with moderngl on the CPU, gave true pictures of whole opens (2.4.0). The ground is flat without its data.
+- **A map's colours are not the ground's colours.** Map tiles are drawn to be read: near-white land, pink roads, names. Sort them into land cover and use the cover's own colour (2.5.0).
+- **Two fields that should agree must come from one source.** Rain had its own copy of the cloud pattern on a clock that no longer ran, so showers fell from clear sky (2.5.0).
+- **A test camera must stand above the ground.** Use `GC.Terrain.ceilAt`; from under the ground, a reflection can look like sky.
 - **Look at every picture.** Passing checks are not looking.
 - **When a change should change nothing, compare pixel by pixel.**
 - **Judge motion with frames over time.** A still hid a dotted lattice in the rain.
