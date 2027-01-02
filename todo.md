@@ -1,5 +1,10 @@
 # Generate Clouds — todo
 
+## Added in 2.4.0: a surprise on opening (checked in software rendering, offline ground)
+- [ ] Open the page ten times on your phone: enough sunrises, sunsets and rainstorms? Any scene that looks wrong at its city?
+- [ ] Is night (10%) or fog (8%) too often, or the live-weather share (one in four) too high or low?
+- [ ] 🎲 in Place and time, and ⚙️ "When the page opens" → The last place.
+
 ## Added in 2.1.0: cloud shapes and the view from above (software rendering only)
 - [ ] Phone and computer: speed of the Earth view and of the view from 5 to 250 km; does the step from volumetric cloud to the globe (500 to 900 km) look smooth while dragging the height slider?
 - [ ] Does the satellite picture load and look right on the globe? (It could not be fetched here.)

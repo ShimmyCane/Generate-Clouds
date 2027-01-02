@@ -23,11 +23,34 @@ Feature: Generate Clouds
     @seen
     Scenario: A first visit
       Given nothing is saved on the device
-      Then the place is "Tokyo, Japan"
-      And a card names the place
-      And the weather label says "No weather yet"
+      Then the page opens on a surprise: a well-known city and a sky from the Cloud atlas
+      And a card names the place and the scene, with "made-up weather"
+      And the weather label says "Atlas sample"
       And no request has gone to the weather service
-      And the sky is plain and clear, with no invented cloud
+
+    @seen
+    Scenario: Each open is a new surprise
+      When I open the page several times
+      Then each open shows another place or another scene
+      And most are sunrises, sunsets or storms
+      And the same scene is not shown again within eight opens
+
+    @code
+    Scenario: A surprise with real weather
+      Given the saved list of skies right now is less than 90 minutes old
+      And it has a city with a storm in daylight
+      When the page opens
+      Then about one open in four goes to such a city, labelled by where its numbers came from
+
+    @code
+    Scenario: A scene that cannot happen there today
+      Given a sunset scene and a city in the polar night
+      Then that city is not chosen for it
+
+    @seen
+    Scenario: Another surprise
+      When I press "🎲 Surprise me"
+      Then another place and sky are shown
 
     @seen
     Scenario: Live weather arrives once the page is left alone
@@ -37,7 +60,8 @@ Feature: Generate Clouds
 
     @seen
     Scenario: Coming back
-      Given I last looked at another place
+      Given ⚙️ "When the page opens" is "The last place"
+      And I last looked at another place
       When I reload the page
       Then that place is shown again
 

@@ -33,6 +33,7 @@
   Sun.find = function (kind, dayStartMs, lat, lon) {
     var rp = /^rise\+(\d+(\.\d+)?)$/.exec(kind);
     if (rp) { var r0 = Sun.find('sunrise', dayStartMs, lat, lon); return r0 == null ? null : r0 + (+rp[1]) * 3600000; }
+    var am = kind.indexOf('am:') === 0; if (am) kind = kind.slice(3);      // 'am:el6': the same sun height in the morning (the first rising crossing)
     var step = 5 * 60000, best = null, bestEl = -99, prev = Sun.pos(dayStartMs, lat, lon).el;
     var target = { sunrise: 1, golden: 6, sunset: 0.5, dusk: -4 }[kind];
     if (target === undefined && /^el-?\d+$/.test(kind)) target = +kind.slice(2);      // 'el12': the evening moment the sun is 12 degrees up
@@ -40,6 +41,7 @@
       var el = Sun.pos(t, lat, lon).el;
       if (kind === 'noon') { if (el > bestEl) { bestEl = el; best = t; } }
       else if (kind === 'sunrise') { if (prev < target && el >= target && best == null) best = t; }
+      else if (am) { if (prev < target && el >= target && best == null) best = t; }
       else if (prev > target && el <= target) best = t;      // last descending crossing = evening
       prev = el;
     }

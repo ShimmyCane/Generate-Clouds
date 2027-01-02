@@ -378,12 +378,13 @@
     return out;
   }
   // Returns { groups, source: 'live' | 'cache' | 'none', count }. Without data only the sun group is filled (it needs no network).
+  W.conditionsSaved = function () {
+    var cities = GC.CITIES, saved = GC.store.get(NOW_KEY, null), have = saved && saved.rows && saved.rows.length === cities.length;
+    return { groups: group(cities, have ? saved.rows : null, Date.now()), source: have ? 'saved' : 'waiting', count: cities.length, at: have ? saved.at : 0 };
+  };
   W.conditions = function (force, savedOnly) {
     var cities = GC.CITIES, saved = GC.store.get(NOW_KEY, null);
-    if (savedOnly) {                                       // as the page opens: no request, whatever the saved list's age
-      var have = saved && saved.rows && saved.rows.length === cities.length;
-      return Promise.resolve({ groups: group(cities, have ? saved.rows : null, Date.now()), source: have ? 'saved' : 'waiting', count: cities.length, at: have ? saved.at : 0 });
-    }
+    if (savedOnly) return Promise.resolve(W.conditionsSaved());   // as the page opens: no request, whatever the saved list's age
     if (!force && saved && saved.rows && saved.rows.length === cities.length && Date.now() - saved.at < 30 * 60000)
       return Promise.resolve({ groups: group(cities, saved.rows, Date.now()), source: 'live', count: cities.length, at: saved.at });
     var url = HOSTS.forecast + '?latitude=' + cities.map(function (c) { return c.lat; }).join(',') + '&longitude=' + cities.map(function (c) { return c.lon; }).join(',') +

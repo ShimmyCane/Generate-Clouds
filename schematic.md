@@ -39,6 +39,7 @@ Pick any point on Earth and any moment. The page reads the weather for that poin
 | `js/config.js` | The database address and the publishable key (nothing else) |
 | `js/cloud.js` | Sign-in, notes sync, database check |
 | `js/notes.js` | Notes for improvement (device first, merged with the database) |
+| `js/surprise.js` | What the page opens on: a random city and a random sky (2.4.0). Chance and content only |
 | `js/app.js` | Panels, time lapse, camera, saving, ⚙️ |
 | `js/video.js` | Time-lapse video: encoder frames at exact timestamps, WebM writer |
 | `sky.html`, `css/sky.css`, `js/skyview/` | The night-sky page: the same engine, held the way the phone is (see below) |
@@ -159,6 +160,17 @@ The planet has always been a sphere of 6371 km in the model. From the ground the
 ## Skies right now (0.2.0)
 
 One call asks Open-Meteo for the current weather of 72 well-known cities (`GC.CITIES` in `js/presets.js`). They are sorted into Thunderstorm, Rain, Snow, Fog, Overcast, Broken cloud, High wisps, Clear, and "Sunrise or sunset now" (from the sun's height, no network). Each group shows its three strongest; an empty group says so. As the page opens, only the saved list is shown; a new one is asked for once the page is left alone. Saved for 30 minutes; Refresh asks again. Without a connection, the last list is shown with its time, or the eight plain cities.
+
+## A surprise on opening (2.4.0)
+
+Asked for in `convo v0.28`: each open goes somewhere new, with a beautiful sky, sunrises, sunsets and rainstorms first, and as much variety as possible.
+
+- **Which sky.** Every Cloud atlas scene (64 now) is sorted by what it is, read from its own settings: storm (rain, showers, lightning), fog, night (sun 8° or more below the horizon), sunrise or sunset (low sun, golden, dusk, twilight), day. A new scene joins by itself. The kind is drawn first, with these chances: sunrise or sunset 40%, storm 28%, day 14%, night 10%, fog 8%; then a scene of that kind. The last 8 scenes and 6 places are not drawn again (`gc.surprise`).
+- **Where.** A random city from `GC.CITIES` (or the atlas place), where the scene's sun happens today: no sunset scene in a polar night, no daylight scene where the sun stays under 20°. Scenes made for their own ground keep it: the fog scenes, the coastal wave cloud, and the scenes that face a planet or a point among the stars.
+- **Never the same twice.** New cloud shapes (`ov.shuffle`), the wind at every height turned by up to 50°, partly cloudy layers 10% thinner or thicker, the view turned by up to 12°. Half the evening scenes (not the Moon ones) are moved to the same sun height in the morning (`Sun.find('am:el6')`), and their names and words say sunrise, dawn and morning. Daylight scenes take an hour from early morning to late afternoon (`shiftH`).
+- **Real weather too.** One open in four, when the saved "Skies right now" list is under 90 minutes old, goes to a city with a storm or rain in daylight, or a cloudy sunrise or sunset, and opens it as any place: what the device has, then live data once the page is left alone. Without such a city it is an atlas scene.
+- **Honest.** An atlas scene keeps its label ("Atlas sample", made-up weather), and the card adds the scene's name with "(made-up weather)".
+- **Control.** 🎲 in Place and time draws another (a live city is fetched at once, as any place chosen by hand). ⚙️ → "When the page opens": A surprise (default) or The last place. A link with `#atlas=` opens that scene.
 
 ## Opening and speed (0.9.17)
 
