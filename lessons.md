@@ -29,6 +29,7 @@ What the history of this project teaches, across features. The detail for each f
 - **Say what was not measured.** Made-up features stay labelled.
 
 ## Testing
+- **No browser can be fetched here? Run the page in node.** A made-up DOM and a `GC.GL.create` that records each draw, then the last full frame redrawn with moderngl on the CPU, gave true pictures of whole opens (2.4.0). The ground is flat without its data.
 - **Look at every picture.** Passing checks are not looking.
 - **When a change should change nothing, compare pixel by pixel.**
 - **Judge motion with frames over time.** A still hid a dotted lattice in the rain.

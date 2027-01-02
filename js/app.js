@@ -148,7 +148,7 @@
   // The place's name, large, while the sky is being drawn.
   function showCard() {
     $('cardPlace').textContent = '📍 ' + placeLabel();
-    $('cardWhen').textContent = S.data ? localAt(0).slice(11, 16) + ' local time' : '';
+    $('cardWhen').textContent = (S.data ? localAt(0).slice(11, 16) + ' local time' : '') + (S.preset && S.preset.surprise ? ' · ' + S.preset.name + ' (made-up weather)' : '');
   }
   var cardGone = false;
   function hideCard(after) {
@@ -364,6 +364,7 @@
     var dayStart = W.localToMs(day + 'T00:00') - off * 1000;
     var kind = p.sun === 'day' ? 'noon' : p.sun, ms = GC.Sun.find(kind, dayStart, S.place.lat, S.place.lon) || GC.Sun.find('noon', dayStart, S.place.lat, S.place.lon);
     if (p.sun === 'day') ms -= 2.5 * 3600000;        // mid-morning light shows the shapes better than high noon
+    if (p.shiftH) ms += p.shiftH * 3600000;          // a surprise (js/surprise.js): another hour of the day
     if (p.moon) { var mm = GC.Moon.findPreset(p, kind, dayStart, S.place.lat, S.place.lon); if (mm != null) { ms = mm; } }   // a Moon scene: the next day (within 30) with the wanted Moon (js/phenomena/moon.js)
     S.preset = p; S.ov = JSON.parse(JSON.stringify(p.ov || {})); R.setRegion(null); R.setRegion2(null); R.regionOn = 0; R.region2On = 0;
     orbitOff(); R.cam.x = 0; R.cam.z = 0;
@@ -699,6 +700,13 @@
   // ---------- place and time panel ----------
   function initPlace() {
     $('nowRefresh').addEventListener('click', function () { loadNow(true); });
+    // 🎲: another surprise, as the page gives on opening (a live city is fetched at once: it was asked for)
+    $('surpriseBtn').addEventListener('click', function () {
+      var sur = GC.Surprise.pick(S.now);
+      if (sur.live) { S.when = { now: true }; setPlace({ name: sur.live.name, region: sur.live.region, lat: sur.live.lat, lon: sur.live.lon, city: true }); }
+      else usePreset(sur.scene);
+      $('placeNow').textContent = placeLabel();
+    });
     loadNow(false, true);
     $('searchForm').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -1198,9 +1206,12 @@
     var lastUsed = GC.store.get('gc.last', null);
     if (lastUsed && lastUsed.place && typeof lastUsed.place.lat === 'number') { S.place = lastUsed.place; if (lastUsed.when && (lastUsed.when.now || lastUsed.when.local)) S.when = lastUsed.when; }
     var m = /[#&]atlas=([a-z-]+)/.exec(location.hash);
+    // a surprise (js/surprise.js), unless a link names an atlas scene or ⚙️ says to open on the last place
+    var sur = !m && GC.settings.open !== 'last' && GC.Surprise ? GC.Surprise.pick(W.conditionsSaved()) : null;
+    if (sur && sur.live) { S.place = { name: sur.live.name, region: sur.live.region, lat: sur.live.lat, lon: sur.live.lon, city: true }; S.when = { now: true }; }
     GC.Map.setPlace(S.place, 3);
     showSaved();
-    if (m) GC.usePreset(m[1]); else faceSun();
+    if (m) GC.usePreset(m[1]); else if (sur && sur.scene) usePreset(sur.scene); else faceSun();
     showCard();
     startArrive(SUN_MS, true);
     requestAnimationFrame(function () { requestAnimationFrame(tick); });     // the card is shown once before the shader is built

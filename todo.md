@@ -1,5 +1,9 @@
 # Generate Clouds — todo
 
+## Added in 2.4.0: a surprise on opening (checked in software rendering, offline ground)
+- [ ] Open the page ten times on your phone: enough sunrises, sunsets and rainstorms? Any scene that looks wrong at its city?
+- [ ] Is night (10%) or fog (8%) too often, or the live-weather share (one in four) too high or low?
+- [ ] 🎲 in Place and time, and ⚙️ "When the page opens" → The last place.
 ## Added in 2.3.0: the weather map (speed measured in software rendering only)
 - [ ] Frame time on the iPad and the phone against 2.2.0, still and with the time lapse playing (the map is drawn again each frame then).
 - [ ] The map needs a card that can draw into half floats (WebGL 2 with EXT_color_buffer_float or EXT_color_buffer_half_float). Check `GC.Renderer.wmapBakes` climbs above 0 on the iPad; if it stays 0 the page draws as before.

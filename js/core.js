@@ -2,10 +2,10 @@
 (function () {
   'use strict';
   var GC = window.GC = window.GC || {};
-  GC.VERSION = '2.3.0';
+  GC.VERSION = '2.4.0';
 
   var KEY = 'gc.settings';
-  GC.DEFAULTS = { quality: 'med', span: 60, play: 60, figures: 0, autoplay: 1, compass: 1, turn: 60, sound: 1, shake: 1, vidSize: '1920x1080', vidLen: 8, vidFps: 24, bar: 1, relief: 1, clouds: 1, lightPol: 0.2, showErrors: false };
+  GC.DEFAULTS = { quality: 'med', span: 60, play: 60, figures: 0, autoplay: 1, compass: 1, turn: 60, sound: 1, shake: 1, vidSize: '1920x1080', vidLen: 8, vidFps: 24, bar: 1, relief: 1, clouds: 1, lightPol: 0.2, open: 'surprise', showErrors: false };
   GC.settings = {};
   (function load() {
     var saved = {};
@@ -22,6 +22,7 @@
     // Light from towns, 0 (dark site) to 1 (bright city): dims the Milky Way (js/phenomena/milkyway.js). Default 0.2, rural.
     if (!(+GC.settings.lightPol >= 0 && +GC.settings.lightPol <= 1)) GC.settings.lightPol = 0.2;
     GC.settings.lightPol = +GC.settings.lightPol;
+    if (GC.settings.open !== 'last') GC.settings.open = 'surprise';      // what the page opens on: a surprise (js/surprise.js) or the last place
   })();
   GC.saveSettings = function () { try { localStorage.setItem(KEY, JSON.stringify(GC.settings)); } catch (e) { /* storage blocked */ } };
 
